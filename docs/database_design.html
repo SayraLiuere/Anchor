@@ -199,7 +199,9 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--rule);margin-
 ├── <b>notes</b>/{noteId}           <i>today's context notes (not private)</i>
 ├── <b>nudges</b>/{nudgeId}         <i>every nudge shown and how it was answered</i>
 ├── <b>recaps</b>/{yyyy-MM-dd}      <i>weekly reflection reports</i>
-└── <b>risk_daily</b>/{yyyy-MM-dd}  <i>the day's risk level, score and model (new)</i>
+├── <b>risk_daily</b>/{yyyy-MM-dd}  <i>the day's risk level, score and model (new)</i>
+├── <b>plans</b>/{planId}           <i>if-then plans and how often they came up (D4)</i>
+└── <b>trigger_labels</b>/{labelId} <i>evening-review answers and Mira's suggestions (D5)</i>
 <b>admins</b>/{uid}                <i>who may use the admin dashboard</i></div>
 <figcaption>Figure 2. Collections. Document ids are the same ids the app already uses, so a re-sync updates the same document instead of making a duplicate.</figcaption>
 </figure>
@@ -261,6 +263,8 @@ footer{color:var(--soft);font-size:14px;border-top:1px solid var(--rule);margin-
 <tr><td><code>nudges</code></td><td>fired_at, type (calendar | calendar_followup | limit | heads_up …), group, block_type, response, responded_at, left_within_5min; D3 adds left_within_10min, minutes_next_30</td><td>The evaluation data for "did nudges help" (thesis 5.4).</td></tr>
 <tr><td><code>recaps</code></td><td>created_at, text, risk_level, model</td><td>The AI weekly report. Built from numbers only, so it holds no chat or names.</td></tr>
 <tr><td><code>risk_daily</code></td><td>date, level, score, model, reasons[], computed_at</td><td>New: one row a day so the dashboard can chart risk over time. Today the app computes risk live and keeps no history.</td></tr>
+<tr><td><code>plans</code></td><td>trigger or from_hour/to_hour, block_type, action, active, times_offered, times_helped, created_at</td><td>D4. Deleted in the cloud when deleted on the phone.</td></tr>
+<tr><td><code>trigger_labels</code></td><td>group, start, minutes, source (user | inferred), suggested, suggestion_shown, answer, worst, log_id, at</td><td>D5. The agreement rate comes from these. No session_id (it holds the app's package name); the rules reject it. History: never deleted.</td></tr>
 </tbody></table></div>
 
 <h2 id="phone-only">What stays on the phone, and why</h2>
@@ -327,10 +331,15 @@ service cloud.firestore {
           &amp;&amp; !('app_label' in request.resource.data);
         allow delete: if isOwner(uid);
       }
-      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily
+      match /trigger_labels/{id} {                             // D5; no session ids (app names)
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) &amp;&amp; !('session_id' in request.resource.data);
+        allow delete: if false;
+      }
+      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily, plans
         allow read: if isOwner(uid) || isAdmin();
         allow write: if isOwner(uid)
-          &amp;&amp; other in ['blocks', 'nudges', 'recaps', 'risk_daily'];
+          &amp;&amp; other in ['blocks', 'nudges', 'recaps', 'risk_daily', 'plans'];
       }
     }
 

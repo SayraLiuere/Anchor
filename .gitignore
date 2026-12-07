@@ -49,3 +49,4 @@ app.*.map.json
 
 # Firebase project config (see docs/firebase_setup.md)
 android/app/google-services.json
+admin/firebase-config.js

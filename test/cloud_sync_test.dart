@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:psu_second_brain/models/context_note.dart';
 import 'package:psu_second_brain/models/fact.dart';
+import 'package:psu_second_brain/models/if_then_plan.dart';
 import 'package:psu_second_brain/models/log_entry.dart';
 import 'package:psu_second_brain/models/nudge_event.dart';
 import 'package:psu_second_brain/models/schedule_block.dart';
+import 'package:psu_second_brain/models/trigger_label.dart';
 import 'package:psu_second_brain/services/cloud_sync.dart';
 import 'package:psu_second_brain/services/screen_time.dart';
 import 'package:psu_second_brain/services/usage_snapshots.dart';
@@ -219,6 +221,34 @@ void main() {
       final other = {...user(data()), 'code': 'P99'};
       expect(() => store.setUser('u', other), throwsStateError);
     });
+  });
+
+  test('plans and trigger labels sync; labels lose the session id (app name)', () async {
+    final plan = IfThenPlan(id: 'p1', trigger: Trigger.boredom, action: 'take a short walk',
+        createdAt: DateTime(2026, 12, 1));
+    final label = TriggerLabel(id: 't1', sessionId: 'com.zhiliaoapp.musically@1', group: 'social',
+        start: DateTime(2026, 12, 6, 21), minutes: 40, source: LabelSource.user, answer: Trigger.boredom,
+        suggested: Trigger.boredom, suggestionShown: false, worst: true, at: DateTime(2026, 12, 6, 22));
+    final d = CloudData(preferences: NudgeSettings(), plans: [plan], labels: [label]);
+    final docs = cloudDocs(d);
+    expect(docs['plans']!['p1']!['action'], 'take a short walk');
+    expect(docs['trigger_labels']!['t1']!.containsKey('session_id'), isFalse);
+    expect(jsonEncode(docs['trigger_labels'], toEncodable: (o) => o.toString()), isNot(contains('zhiliaoapp')));
+
+    final store = FakeStore();
+    final s = CloudSync(store);
+    final r1 = await s.push(uid: 'u', user: user(d), data: d, synced: {});
+    expect(r1.uploaded, 2);
+    final back = mergeRestore(CloudData(preferences: NudgeSettings()), (await s.pull('u')).data);
+    expect(back.plans.single.action, 'take a short walk');
+    final l = back.labels.single;
+    expect((l.answer, l.suggested, l.suggestionShown, l.sessionId), (Trigger.boredom, Trigger.boredom, false, ''));
+
+    // A deleted plan is deleted in the cloud; labels are history and stay.
+    final none = CloudData(preferences: NudgeSettings(), labels: [label]);
+    final r2 = await s.push(uid: 'u', user: user(none), data: none, synced: r1.fingerprints);
+    expect((r2.uploaded, r2.deleted), (0, 1));
+    expect(store.docs['u/trigger_labels']!.keys, ['t1']);
   });
 
   test('risk days and fingerprints are stable', () {

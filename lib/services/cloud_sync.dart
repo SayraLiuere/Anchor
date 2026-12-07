@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import '../models/context_note.dart';
 import '../models/fact.dart';
+import '../models/if_then_plan.dart';
 import '../models/log_entry.dart';
 import '../models/nudge_event.dart';
 import '../models/schedule_block.dart';
+import '../models/trigger_label.dart';
 import 'screen_time.dart' show NudgeSettings;
 import 'usage_snapshots.dart';
 
@@ -74,6 +76,8 @@ class CloudData {
     this.notes = const [],
     this.nudges = const [],
     this.risk = const [],
+    this.plans = const [],
+    this.labels = const [],
     this.recapText,
     this.recapAt,
     this.recapLevel,
@@ -90,6 +94,10 @@ class CloudData {
   final List<ContextNote> notes;
   final List<NudgeEvent> nudges;
   final List<RiskDay> risk;
+
+  /// If-then plans (D4) and evening-review trigger labels (D5).
+  final List<IfThenPlan> plans;
+  final List<TriggerLabel> labels;
   final String? recapText;
   final DateTime? recapAt;
   final String? recapLevel;
@@ -136,6 +144,10 @@ Map<String, dynamic>? factDoc(Fact f) => f.private ? null : f.toJson();
 /// Only notes that are not private (health notes always are).
 Map<String, dynamic>? noteDoc(ContextNote n) => n.private ? null : n.toJson();
 
+/// A trigger label without its session id, which holds the app's package
+/// name. The group (social, video, games) stays.
+Map<String, dynamic> labelDoc(TriggerLabel l) => l.toJson()..remove('session_id');
+
 /// The participant's own document (code, consent, preferences).
 Map<String, dynamic> userDoc({
   required String code,
@@ -177,6 +189,8 @@ Map<String, Map<String, Map<String, dynamic>>> cloudDocs(CloudData d) {
     'notes': pick(d.notes, (x) => x.id, noteDoc),
     'nudges': pick(d.nudges, (x) => x.id, (x) => x.toJson()),
     'risk_daily': pick(d.risk, (x) => x.date, (x) => x.toJson()),
+    'plans': pick(d.plans, (x) => x.id, (x) => x.toJson()),
+    'trigger_labels': pick(d.labels, (x) => x.id, labelDoc),
     'recaps': {
       if (d.recapText != null && d.recapAt != null)
         dateKey(d.recapAt!): {
@@ -190,8 +204,9 @@ Map<String, Map<String, Map<String, dynamic>>> cloudDocs(CloudData d) {
 }
 
 /// Collections where a document deleted on the phone is deleted in the cloud.
-/// Days, nudges, risk rows and recaps are history and are never deleted.
-const _deletable = {'logs', 'blocks', 'facts', 'notes'};
+/// Days, nudges, risk rows, trigger labels and recaps are history and are
+/// never deleted.
+const _deletable = {'logs', 'blocks', 'facts', 'notes', 'plans'};
 
 /// A stable fingerprint of a document (FNV-1a over its JSON), to upload
 /// only what changed since the last sync.
@@ -263,7 +278,10 @@ class CloudSync {
 
   final CloudStore store;
 
-  static const collections = ['daily', 'logs', 'blocks', 'facts', 'notes', 'nudges', 'risk_daily', 'recaps'];
+  static const collections = [
+    'daily', 'logs', 'blocks', 'facts', 'notes', 'nudges', 'risk_daily', 'recaps',
+    'plans', 'trigger_labels', // D4, D5
+  ];
 
   /// Uploads the user document and every changed document; deletes what was
   /// removed on the phone (logs, blocks, facts, notes). [synced] are the
@@ -322,6 +340,11 @@ class CloudSync {
         notes: [for (final d in all['notes']!.values) ContextNote.fromJson(d)],
         nudges: [for (final d in all['nudges']!.values) NudgeEvent.fromJson(d)],
         risk: [for (final d in all['risk_daily']!.values) RiskDay.fromJson(d)],
+        plans: [for (final d in all['plans']!.values) IfThenPlan.fromJson(d)].whereType<IfThenPlan>().toList(),
+        // Restored labels have no session id (it never left the phone).
+        labels: [
+          for (final d in all['trigger_labels']!.values) TriggerLabel.fromJson({'session_id': '', ...d}),
+        ].whereType<TriggerLabel>().toList(),
         recapText: recaps.isEmpty ? null : recaps.first['text'] as String?,
         recapAt: recaps.isEmpty ? null : _date(recaps.first['created_at']),
       ),
@@ -366,6 +389,8 @@ CloudData mergeRestore(CloudData phone, CloudData cloud) {
     notes: add(phone.notes, cloud.notes, (n) => n.id),
     nudges: add(phone.nudges, cloud.nudges, (n) => n.id),
     risk: add(phone.risk, cloud.risk, (r) => r.date),
+    plans: add(phone.plans, cloud.plans, (p) => p.id),
+    labels: add(phone.labels, cloud.labels, (l) => l.id),
     recapText: keepRecap ? (cloud.recapText ?? phone.recapText) : phone.recapText,
     recapAt: keepRecap ? (cloud.recapAt ?? phone.recapAt) : phone.recapAt,
     recapLevel: phone.recapLevel,

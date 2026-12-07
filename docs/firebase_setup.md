@@ -45,7 +45,7 @@ To stop a participant: Authentication → Users → ⋮ → Disable account.
 To delete their data on request: Firestore → `users/{uid}` → delete document
 and its subcollections, then delete the Auth user.
 
-## 5. Admin (for the dashboard, later)
+## 5. Admin (for the dashboard)
 
 1. Add a user, e.g. `admin1@anchor-study.local`, with a strong password.
 2. Copy its **User UID** from the Users list.
@@ -61,3 +61,35 @@ Admins can read every participant's data; nobody can write `admins` from an app.
 3. In the console, Firestore → `users` shows one document with `code: "P07"`
    and subcollections `daily`, `logs`, `blocks`, ...
 4. Check a log document: no `context_note`, `app_label` or `app_package`.
+
+## 7. Admin dashboard (`admin/`)
+
+A read-only web page for the researcher: study overview, one page per
+participant (screen time, risk, logs, triggers, nudges, evening review,
+plans), CSV and JSON downloads. It never writes anything.
+
+**Updating from an older build?** The rules gained `plans` and
+`trigger_labels`: paste `firebase/firestore.rules` again and **Publish**
+(step 3) *before* installing this app version. With the old rules, the
+first plan or label upload is refused and that sync stops with a
+permission error (the collections before it have already uploaded; it
+finishes on the next sync after you publish).
+
+1. **Project settings → General → Your apps → Add app → Web (`</>`)**.
+   Nickname `anchor-admin`; leave Firebase Hosting unticked → Register.
+2. Copy `admin/firebase-config.example.js` to `admin/firebase-config.js`
+   (git ignores it) and paste the values from the `firebaseConfig` shown.
+3. Run it on your laptop, from the project folder:
+   ```
+   python -m http.server 8080 --bind 127.0.0.1 --directory admin
+   ```
+   then open <http://localhost:8080> and sign in with the admin account
+   from step 5. `localhost` is already an authorised domain for sign-in.
+4. To look around without Firebase: <http://localhost:8080/?demo> shows
+   made-up participants under a "Demo data" banner.
+
+The page loads the Firebase JS SDK (10.12.2) from Google's CDN, so it needs
+internet. Data is read once per sign-in; reload the page for fresh data.
+Hosting it online (Firebase Hosting) is optional and can come later.
+
+Tests for the dashboard's calculations: `node --test admin/stats.test.mjs`.

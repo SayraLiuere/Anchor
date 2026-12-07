@@ -36,10 +36,15 @@ service cloud.firestore {
           && !('app_label' in request.resource.data);
         allow delete: if isOwner(uid);
       }
-      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily
+      match /trigger_labels/{id} {                             // D5; no session ids (app names)
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) && !('session_id' in request.resource.data);
+        allow delete: if false;
+      }
+      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily, plans
         allow read: if isOwner(uid) || isAdmin();
         allow write: if isOwner(uid)
-          && other in ['blocks', 'nudges', 'recaps', 'risk_daily'];
+          && other in ['blocks', 'nudges', 'recaps', 'risk_daily', 'plans'];
       }
     }
 

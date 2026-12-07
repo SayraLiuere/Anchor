@@ -991,6 +991,8 @@ class AppState extends ChangeNotifier {
         notes: notes,
         nudges: nudgeEvents,
         risk: riskDaily,
+        plans: plans,
+        labels: labels,
         recapText: weeklySummary,
         recapAt: weeklySummaryAt,
       );
@@ -1020,6 +1022,8 @@ class AppState extends ChangeNotifier {
       notes = m.notes;
       nudgeEvents = m.nudges;
       riskDaily = m.risk;
+      plans = m.plans;
+      labels = m.labels;
       weeklySummary = m.recapText;
       weeklySummaryAt = m.recapAt;
       if (fresh && restored.preferences != null) {
