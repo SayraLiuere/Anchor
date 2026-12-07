@@ -80,11 +80,24 @@ function showSignIn(message = '') {
 async function checkAdmin(user) {
   bar.innerHTML = `<span>${esc(user.email)}</span> <button id="out">Sign out</button>`;
   document.getElementById('out').onclick = () => { cache.clear(); users = null; fb.signOut(auth); };
-  const admin = await fb.getDoc(fb.doc(db, 'admins', user.uid)).catch(() => null);
+  let admin = null;
+  let error = null;
+  try {
+    admin = await fb.getDoc(fb.doc(db, 'admins', user.uid));
+  } catch (err) {
+    error = err;
+  }
   if (!admin?.exists()) {
+    const why = error
+      ? `Firestore refused the check (<code>${esc(error.code ?? error.message)}</code>). If it says
+         <code>permission-denied</code>, publish <code>firebase/firestore.rules</code> (step 3).`
+      : `No document <code>admins/${esc(user.uid)}</code> in project <code>${esc(db.app.options.projectId)}</code>.
+         The document ID itself must be this UID (not a field inside an auto-ID document), and
+         the collection must be named <code>admins</code> exactly.`;
     main.innerHTML = `<div class="card"><h2>Not an admin account</h2>
-      <p>This account can't read study data. Add its UID to the <code>admins</code> collection
-      (docs/firebase_setup.md, step 5).</p></div>`;
+      <p>This account can't read study data (docs/firebase_setup.md, step 5).</p>
+      <p>Your UID: <code>${esc(user.uid)}</code></p>
+      <p>${why}</p></div>`;
     return;
   }
   signedIn = true;
