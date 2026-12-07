@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../services/app_state.dart';
 
-/// Mira's face: a round little creature with ears whose expression follows
-/// her [PetMood].
+/// Mira the sea otter, as drawn in the v2 design: brown fur, cream muzzle,
+/// whiskers and paws, on a Reef-coloured disc. Her eyes, mouth and cheeks
+/// follow her [PetMood] (the design draws "calm"; the other moods change
+/// only the face).
 class MiraAvatar extends StatelessWidget {
   const MiraAvatar({super.key, this.size = 48, this.mood = PetMood.happy});
 
@@ -14,134 +16,177 @@ class MiraAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _MiraPainter(scheme.primary, scheme.primaryContainer, mood),
+    return Semantics(
+      image: true,
+      label: 'Mira the sea otter, looking ${mood.name}',
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _OtterPainter(mood, ring: size >= 64)),
       ),
     );
   }
 }
 
-class _MiraPainter extends CustomPainter {
-  _MiraPainter(this.fg, this.bg, this.mood);
+class _OtterPainter extends CustomPainter {
+  _OtterPainter(this.mood, {required this.ring});
 
-  final Color fg, bg;
   final PetMood mood;
+  final bool ring;
 
-  static const ink = Color(0xFF2D2A4A);
+  static const fur = Color(0xFFA9805E);
+  static const furDark = Color(0xFF8A6447);
+  static const earInner = Color(0xFF6E4E37);
+  static const muzzle = Color(0xFFF4EDE1);
+  static const ink = Color(0xFF061A24);
+  static const blush = Color(0xFFF09A8C);
+  static const disc = Color(0xFF1A6676);
 
   @override
   void paint(Canvas canvas, Size s) {
-    final r = s.width * 0.42;
-    final c = Offset(s.width / 2, s.height * 0.56);
-    final body = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.3, -0.4),
-        colors: [Color.lerp(bg, Colors.white, 0.3)!, fg.withValues(alpha: 0.75)],
-      ).createShader(Rect.fromCircle(center: c, radius: r * 1.3));
-
-    // Ears
-    for (final side in [-1.0, 1.0]) {
-      final ear = Path()
-        ..moveTo(c.dx + side * r * 0.35, c.dy - r * 0.75)
-        ..quadraticBezierTo(c.dx + side * r * 0.95, c.dy - r * 1.45,
-            c.dx + side * r * 0.95, c.dy - r * 0.45)
-        ..close();
-      canvas.drawPath(ear, body);
-      final inner = Path()
-        ..moveTo(c.dx + side * r * 0.5, c.dy - r * 0.72)
-        ..quadraticBezierTo(c.dx + side * r * 0.85, c.dy - r * 1.18,
-            c.dx + side * r * 0.85, c.dy - r * 0.6)
-        ..close();
-      canvas.drawPath(inner, Paint()..color = const Color(0xFFFFB3C7).withValues(alpha: 0.8));
+    // Drawn on the design's 120 × 120 grid.
+    canvas.save();
+    canvas.scale(s.width / 120, s.height / 120);
+    final fill = Paint();
+    if (ring) {
+      canvas.drawCircle(
+          const Offset(60, 60),
+          58,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = const Color(0xFF8CC7D1).withValues(alpha: .35));
+      canvas.drawCircle(const Offset(60, 60), 50, fill..color = disc);
+    } else {
+      canvas.drawCircle(const Offset(60, 60), 56, fill..color = disc);
     }
 
-    canvas.drawOval(Rect.fromCenter(center: c, width: r * 2.1, height: r * 1.9), body);
+    // Ears, head, muzzle.
+    for (final x in [36.0, 84.0]) {
+      canvas.drawCircle(Offset(x, 36), 9, fill..color = furDark);
+      canvas.drawCircle(Offset(x, 36), 4, fill..color = earInner);
+    }
+    canvas.drawOval(Rect.fromCenter(center: const Offset(60, 62), width: 72, height: 64), fill..color = fur);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(60, 75), width: 40, height: 26), fill..color = muzzle);
 
     final stroke = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = max(1.5, r * 0.09)
+      ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round;
-    final eyeY = c.dy - r * 0.08;
-    final eyes = [Offset(c.dx - r * 0.38, eyeY), Offset(c.dx + r * 0.38, eyeY)];
+    const eyes = [Offset(46, 57), Offset(74, 57)];
 
-    // Cheeks
-    if (mood == PetMood.happy || mood == PetMood.excited) {
-      final blush = Paint()..color = const Color(0xFFFF8FAB).withValues(alpha: 0.45);
-      for (final e in eyes) {
-        canvas.drawOval(
-            Rect.fromCenter(
-                center: e + Offset((e.dx < c.dx ? -1 : 1) * r * 0.12, r * 0.32),
-                width: r * 0.32,
-                height: r * 0.18),
-            blush);
+    // Cheeks.
+    final cheeks = switch (mood) {
+      PetMood.happy || PetMood.excited => .65,
+      PetMood.calm => .5,
+      PetMood.sleepy => .35,
+      PetMood.worried => 0.0,
+    };
+    if (cheeks > 0) {
+      for (final x in [38.0, 82.0]) {
+        canvas.drawOval(Rect.fromCenter(center: Offset(x, 68), width: 10, height: 6),
+            fill..color = blush.withValues(alpha: cheeks));
       }
     }
 
-    // Eyes
+    // Eyes.
     switch (mood) {
       case PetMood.excited:
+        // Happy squints: ^ ^
         for (final e in eyes) {
-          canvas.drawArc(Rect.fromCircle(center: e + Offset(0, r * 0.06), radius: r * 0.13),
-              pi + 0.3, pi - 0.6, false, stroke);
+          canvas.drawPath(
+              Path()
+                ..moveTo(e.dx - 5, e.dy + 2)
+                ..quadraticBezierTo(e.dx, e.dy - 6, e.dx + 5, e.dy + 2),
+              stroke);
         }
       case PetMood.sleepy:
+        // Closed: ‿ ‿
         for (final e in eyes) {
-          canvas.drawArc(Rect.fromCircle(center: e - Offset(0, r * 0.06), radius: r * 0.13),
-              0.3, pi - 0.6, false, stroke);
+          canvas.drawPath(
+              Path()
+                ..moveTo(e.dx - 5, e.dy)
+                ..quadraticBezierTo(e.dx, e.dy + 5, e.dx + 5, e.dy),
+              stroke);
         }
       default:
         for (final e in eyes) {
-          canvas.drawCircle(e, r * 0.17, Paint()..color = Colors.white);
-          canvas.drawCircle(e + Offset(0, r * 0.03), r * 0.11, Paint()..color = ink);
-          canvas.drawCircle(e + Offset(r * 0.04, -r * 0.02), r * 0.035,
-              Paint()..color = Colors.white);
+          canvas.drawCircle(e, 4.2, fill..color = ink);
+          canvas.drawCircle(e + const Offset(1.4, -1.4), 1.4, fill..color = Colors.white);
         }
         if (mood == PetMood.worried) {
-          for (final e in eyes) {
-            final dir = e.dx < c.dx ? 1 : -1;
-            canvas.drawLine(e + Offset(-dir * r * 0.15, -r * 0.3),
-                e + Offset(dir * r * 0.12, -r * 0.22), stroke);
-          }
+          // Brows tilted up in the middle.
+          canvas.drawLine(const Offset(40, 48), const Offset(50, 46), stroke);
+          canvas.drawLine(const Offset(80, 48), const Offset(70, 46), stroke);
         }
     }
 
-    // Mouth
-    final m = c + Offset(0, r * 0.38);
+    // Nose.
+    canvas.drawOval(Rect.fromCenter(center: const Offset(60, 69), width: 11, height: 7.2), fill..color = ink);
+
+    // Mouth.
     switch (mood) {
-      case PetMood.happy:
-        canvas.drawArc(Rect.fromCenter(center: m - Offset(0, r * 0.1), width: r * 0.45, height: r * 0.3),
-            0.2, pi - 0.4, false, stroke);
-      case PetMood.excited:
-        final mouth = Path()
-          ..moveTo(m.dx - r * 0.25, m.dy - r * 0.08)
-          ..quadraticBezierTo(m.dx, m.dy + r * 0.4, m.dx + r * 0.25, m.dy - r * 0.08)
-          ..close();
-        canvas.drawPath(mouth, Paint()..color = ink);
       case PetMood.calm:
-        canvas.drawArc(Rect.fromCenter(center: m - Offset(0, r * 0.05), width: r * 0.3, height: r * 0.15),
-            0.3, pi - 0.6, false, stroke);
+        canvas.drawPath(
+            Path()
+              ..moveTo(55, 76)
+              ..quadraticBezierTo(60, 80, 65, 76),
+            stroke);
+      case PetMood.happy:
+        canvas.drawPath(
+            Path()
+              ..moveTo(53, 76)
+              ..quadraticBezierTo(60, 83, 67, 76),
+            stroke);
+      case PetMood.excited:
+        final m = Path()
+          ..moveTo(53, 75.5)
+          ..quadraticBezierTo(60, 87, 67, 75.5)
+          ..close();
+        canvas.drawPath(m, fill..color = ink);
+        canvas.drawOval(Rect.fromCenter(center: const Offset(60, 80), width: 6, height: 3.5), fill..color = blush);
       case PetMood.worried:
-        canvas.drawArc(Rect.fromCenter(center: m + Offset(0, r * 0.08), width: r * 0.4, height: r * 0.25),
-            pi + 0.35, pi - 0.7, false, stroke);
+        canvas.drawPath(
+            Path()
+              ..moveTo(55, 79)
+              ..quadraticBezierTo(60, 75, 65, 79),
+            stroke);
       case PetMood.sleepy:
-        canvas.drawOval(Rect.fromCenter(center: m, width: r * 0.14, height: r * 0.18), stroke);
-        final tp = TextPainter(
-          text: TextSpan(
+        canvas.drawOval(Rect.fromCenter(center: const Offset(60, 78), width: 4.5, height: 5), stroke..strokeWidth = 2);
+        final z = TextPainter(
+          text: const TextSpan(
               text: 'z',
-              style: TextStyle(color: ink, fontSize: r * 0.45, fontWeight: FontWeight.w700)),
+              style: TextStyle(color: Color(0xFFDDF0F3), fontSize: 16, fontWeight: FontWeight.w800)),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(c.dx + r * 0.75, c.dy - r * 1.2));
+        z.paint(canvas, const Offset(92, 14));
     }
+
+    // Whiskers and paws.
+    canvas.drawPath(
+        Path()
+          ..moveTo(42, 73)
+          ..lineTo(30, 71)
+          ..moveTo(42, 76)
+          ..lineTo(31, 78)
+          ..moveTo(78, 73)
+          ..lineTo(90, 71)
+          ..moveTo(78, 76)
+          ..lineTo(89, 78),
+        Paint()
+          ..color = muzzle.withValues(alpha: .8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..strokeCap = StrokeCap.round);
+    for (final x in [48.0, 72.0]) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, 92), width: 14, height: 10), fill..color = furDark);
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _MiraPainter old) => old.mood != mood || old.fg != fg;
+  bool shouldRepaint(_OtterPainter old) => old.mood != mood || old.ring != ring;
 }
 
 /// Interactive Mira: gently "breathes" while idle and bounces with a heart
@@ -208,7 +253,7 @@ class _MiraPetState extends State<MiraPet> with TickerProviderStateMixin {
                     right: widget.size * 0.12,
                     child: Opacity(
                       opacity: 1 - b,
-                      child: Text('💜', style: TextStyle(fontSize: widget.size * 0.2)),
+                      child: Text('🧡', style: TextStyle(fontSize: widget.size * 0.2)),
                     ),
                   ),
               ],
