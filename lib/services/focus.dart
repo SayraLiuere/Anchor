@@ -81,7 +81,8 @@ DateTime _ms(Object? v) => DateTime.fromMillisecondsSinceEpoch((v as num).toInt(
 
 /// Applies the queue the notification buttons wrote while the app was
 /// closed (D2): nudges shown, answers, "No class today" skips, episodes
-/// saved by "I'm in class", and the 5-minute check. Unknown kinds are
+/// saved by "I'm in class", and the 5-minute check; D3 one-tap answers
+/// ("I'll stop here" / "Keep going") and the 30-minute follow-up. Unknown kinds are
 /// ignored; entries for unknown ids are skipped. Nothing is overwritten.
 PendingMerge applyPending(
   List<Map<String, dynamic>> queue, {
@@ -113,6 +114,14 @@ PendingMerge applyPending(
       case 'left_check':
         final i = nudgeIndex(e['nudge_id']);
         if (i >= 0) outNudges[i] = outNudges[i].copyWith(leftWithin5min: e['left'] as bool?);
+      case 'followup':
+        final i = nudgeIndex(e['nudge_id']);
+        if (i >= 0) {
+          outNudges[i] = outNudges[i].copyWith(
+            leftWithin10min: e['left_within_10min'] as bool?,
+            minutesNext30: (e['minutes_next_30'] as num?)?.toDouble(),
+          );
+        }
       case 'cancel_block':
         final i = outBlocks.indexWhere((b) => b.id == e['block_id']);
         if (i >= 0) {
@@ -125,17 +134,18 @@ PendingMerge applyPending(
           id: e['id'] as String,
           timestamp: _ms(e['at']),
           kind: EntryKind.episode,
-          // Not asked from the lock screen: neutral mood and stress, a high
-          // urge (they kept scrolling in class). source "nudge" marks these
-          // so they stay out of the self-reported averages.
+          // Not asked from the lock screen: neutral mood and stress. D2 ("I'm
+          // in class") sets a high urge; D3 taps a neutral one. Logs with a
+          // nudge id stay out of the self-reported averages (features.dart).
           mood: 3,
           stress: 3,
-          craving: 4,
+          craving: (e['craving'] as num?)?.toInt() ?? 4,
+          resisted: e['resisted'] == true,
           durationMinutes: (e['minutes'] as num?)?.toInt() ?? 10,
           appGroup: e['group'] as String?,
           blockId: e['block_id'] as String?,
           blockType: e['block_type'] as String?,
-          source: 'nudge',
+          source: e['source'] as String? ?? 'nudge',
           nudgeId: e['nudge_id'] as String?,
         ));
     }

@@ -112,4 +112,61 @@ void main() {
       expect(n.toJson()['fired_at'], matches(RegExp(r'[+-]\d\d:\d\d$')));
     });
   });
+
+  group('one-tap answers on screen-time nudges (D3)', () {
+    final at = mon(21).millisecondsSinceEpoch;
+    final queue = <Map<String, dynamic>>[
+      {'kind': 'nudge', 'id': 's1', 'fired_at': at, 'type': 'session', 'group': 'social'},
+      {'kind': 'response', 'nudge_id': 's1', 'response': 'stopped', 'at': at + 30000},
+      {'kind': 'episode', 'id': 'e2', 'at': at + 30000, 'group': 'social', 'minutes': 34,
+        'resisted': true, 'source': 'self', 'craving': 3, 'nudge_id': 's1'},
+      {'kind': 'nudge', 'id': 'h1', 'fired_at': at, 'type': 'heads_up'},
+      {'kind': 'followup', 'nudge_id': 's1', 'left_within_10min': true, 'minutes_next_30': 2.5},
+      {'kind': 'followup', 'nudge_id': 'h1', 'minutes_next_30': 0},
+      {'kind': 'followup', 'nudge_id': 'gone', 'minutes_next_30': 9},
+    ];
+
+    test('"I\'ll stop here" saves a resisted episode linked to its nudge', () {
+      final m = applyPending(queue, logs: const [], nudges: const [], blocks: const []);
+      final e = m.logs.single;
+      expect((e.resisted, e.source, e.nudgeId, e.appGroup, e.durationMinutes, e.craving),
+          (true, 'self', 's1', 'social', 34, 3));
+      expect(e.toJson()['continued_or_resisted'], 'resisted');
+      expect(e.appLabel, isNull);
+    });
+
+    test('"Keep going" saves a continued episode', () {
+      final m = applyPending([
+        {'kind': 'episode', 'id': 'e3', 'at': at, 'group': 'video', 'minutes': 40,
+          'resisted': false, 'source': 'self', 'craving': 3, 'nudge_id': 'x'},
+      ], logs: const [], nudges: const [], blocks: const []);
+      expect((m.logs.single.resisted, m.logs.single.toJson()['continued_or_resisted']), (false, 'continued'));
+    });
+
+    test('the 30-minute follow-up fills the nudge; heads-ups have no app to leave', () {
+      final m = applyPending(queue, logs: const [], nudges: const [], blocks: const []);
+      final s = m.nudges.firstWhere((n) => n.id == 's1');
+      expect((s.type, s.response, s.leftWithin10min, s.minutesNext30), ('session', 'stopped', true, 2.5));
+      final h = m.nudges.firstWhere((n) => n.id == 'h1');
+      expect((h.type, h.response, h.leftWithin10min, h.minutesNext30), ('heads_up', null, null, 0.0));
+      expect(m.nudges, hasLength(2)); // a follow-up for an unknown nudge is skipped
+      final back = NudgeEvent.fromJson(s.toJson());
+      expect(back.toJson(), s.toJson());
+      expect(s.toJson()['left_within_10min'], true);
+    });
+
+    test('tapped answers count as episodes but never in mood, stress or urge', () {
+      final m = applyPending(queue, logs: [
+        LogEntry(id: 'own', timestamp: mon(8), kind: EntryKind.checkIn, mood: 2, stress: 4, craving: 5),
+      ], nudges: const [], blocks: const []);
+      final f = BehaviourFeatures.fromLogs(m.logs, now: mon(23));
+      expect(f.episodeCount, 1);
+      expect((f.meanMood, f.meanStress, f.meanCraving), (2, 4, 5));
+    });
+
+    test('older logs without the new fields still load', () {
+      final old = NudgeEvent.fromJson({'id': 'o', 'fired_at': '2026-11-30T09:30:00.000+08:00', 'type': 'calendar'});
+      expect((old.leftWithin10min, old.minutesNext30), (null, null));
+    });
+  });
 }

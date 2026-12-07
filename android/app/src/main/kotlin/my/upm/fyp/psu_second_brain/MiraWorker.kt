@@ -106,13 +106,22 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
                 if (level > prefs.getInt(key, 0)) {
                     prefs.edit().putInt(key, level).apply()
                     val what = names[group] ?: group
+                    // D3: buttons only when a social, video or game app is in front.
+                    val front = r.ongoing?.takeIf {
+                        val g = UsageReader.describe(ctx, it.pkg).second
+                        g in UsageReader.PSU_GROUPS && (group == "total" || g == group)
+                    }
+                    val frontGroup = front?.let { UsageReader.describe(ctx, it.pkg).second }
+                    val limitId = 100 + Math.floorMod(group.hashCode(), 50)
+                    val nudgeId = Nudges.record(ctx, "limit", frontGroup ?: group.takeIf { it != "total" }, front?.pkg, now)
                     notify(
-                        id = 100 + Math.floorMod(group.hashCode(), 50),
+                        id = limitId,
                         channel = CH_NUDGE,
                         title = if (level == 1) "You've hit your $what limit" else "Still going on $what…",
                         text = "${fmt(minutes)} on $what today (limit ${fmt(limit.toLong())}). " +
                             "${cfg.petName} is wondering what pulled you in. Tap to log it.",
                         action = "log",
+                        buttons = front?.let { Nudges.Buttons(nudgeId, frontGroup!!, it.pkg, it.start, limitId) },
                     )
                 }
             }
@@ -126,12 +135,14 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
                     mins >= cfg.sessionMinutes && !prefs.getBoolean(key, false)
                 ) {
                     prefs.edit().putBoolean(key, true).apply()
+                    val nudgeId = Nudges.record(ctx, "session", group, s.pkg, now)
                     notify(
                         id = 200,
                         channel = CH_NUDGE,
                         title = "${fmt(mins)} on $label straight",
                         text = "Might be a good moment for a little break. ${cfg.petName} misses you 🐾",
                         action = "log",
+                        buttons = Nudges.Buttons(nudgeId, group, s.pkg, s.start, 200),
                     )
                 }
             }
@@ -213,6 +224,7 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         }
         if (now - prefs.getLong("lastNudgeAt", 0L) < 60 * 60_000L) return
         prefs.edit().putBoolean("headsup_$due", true).apply()
+        Nudges.record(ctx, "heads_up", null, null, now)
         val at = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(due))
         notify(
             id = 500,
@@ -226,16 +238,21 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
 
     private fun fmt(min: Long) = if (min >= 60) "${min / 60}h ${min % 60}m" else "${min}m"
 
-    private fun notify(id: Int, channel: String, title: String, text: String, action: String) {
+    private fun notify(
+        id: Int, channel: String, title: String, text: String, action: String, buttons: Nudges.Buttons? = null,
+    ) {
         // Every nudge counts for D1's "no nudge in the last hour".
         if (channel == CH_NUDGE) {
             MiraConfig.prefs(ctx).edit().putLong("lastNudgeAt", System.currentTimeMillis()).apply()
         }
-        postNotification(ctx, id, channel, title, text, action)
+        postNotification(ctx, id, channel, title, text, action, buttons)
     }
 }
 
-fun postNotification(ctx: Context, id: Int, channel: String, title: String, text: String, action: String) {
+fun postNotification(
+    ctx: Context, id: Int, channel: String, title: String, text: String, action: String,
+    buttons: Nudges.Buttons? = null,
+) {
     if (Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -248,7 +265,7 @@ fun postNotification(ctx: Context, id: Int, channel: String, title: String, text
     val pi = PendingIntent.getActivity(
         ctx, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    val n = NotificationCompat.Builder(ctx, channel)
+    val b = NotificationCompat.Builder(ctx, channel)
         .setSmallIcon(R.drawable.ic_stat_mira)
         .setContentTitle(title)
         .setContentText(text)
@@ -256,8 +273,17 @@ fun postNotification(ctx: Context, id: Int, channel: String, title: String, text
         .setContentIntent(pi)
         .setAutoCancel(true)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-        .build()
-    NotificationManagerCompat.from(ctx).notify(id, n)
+    // D3: one-tap answers, saved without opening the app.
+    if (buttons != null) {
+        listOf("I'll stop here" to Nudges.A_STOP, "Keep going" to Nudges.A_KEEP).forEachIndexed { n, (label, a) ->
+            val i = buttons.into(Intent(ctx, NudgeActionReceiver::class.java).setAction(a))
+            val p = PendingIntent.getBroadcast(
+                ctx, id * 10 + n, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(0, label, p)
+        }
+    }
+    NotificationManagerCompat.from(ctx).notify(id, b.build())
 }
 
 fun ensureChannels(ctx: Context) {
