@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0F4C5C</color>
+    <!-- Abyss: the launch screen's deepest water. -->
+    <color name="launch_background">#061A24</color>
+</resources>

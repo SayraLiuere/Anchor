@@ -5,24 +5,21 @@ import 'package:provider/provider.dart';
 import '../main.dart';
 import '../models/log_entry.dart';
 import '../services/app_state.dart';
-import '../services/risk_model.dart';
 import '../services/screen_time.dart';
+import '../theme/anchor_theme.dart';
 import '../widgets/common.dart';
 
 Future<void> openLogSheet(BuildContext context, EntryKind kind,
     {DetectedSession? draft}) {
-  return showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => LogSheet(initialKind: kind, draft: draft),
+  return showWaterSheet<bool>(
+    context,
+    (_) => LogSheet(initialKind: kind, draft: draft),
   ).then((saved) {
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: const Text('Saved to your memory. Mira is replying…'),
         action: SnackBarAction(
-            label: 'View', onPressed: () => RootShell.goTo(context, 2)),
+            label: 'View', onPressed: () => RootShell.goTo(context, RootShell.tabMemory)),
       ));
     }
   });
@@ -96,113 +93,115 @@ class _LogSheetState extends State<LogSheet> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final x = AnchorColors.of(context);
+    final dark = t.brightness == Brightness.dark;
     final isEpisode = _kind == EntryKind.episode;
+    const rowLabel = TextStyle(fontSize: 14, fontWeight: FontWeight.w800);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
         children: [
           if (widget.draft != null)
             _DetectedHeader(draft: widget.draft!)
           else ...[
-          SegmentedButton<EntryKind>(
-            segments: const [
-              ButtonSegment(
-                  value: EntryKind.episode,
-                  icon: Icon(Icons.phone_android),
-                  label: Text('Phone episode')),
-              ButtonSegment(
-                  value: EntryKind.checkIn,
-                  icon: Icon(Icons.favorite_outline),
-                  label: Text('Check-in')),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (v) => setState(() => _kind = v.first),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.schedule),
-            title: Text(isEpisode ? 'When did it start?' : 'Time'),
-            trailing: TextButton(
-                onPressed: _pickTime,
-                child: Text(DateFormat('EEE, h:mm a').format(_at))),
-          ),
-          if (isEpisode) ...[
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _resisted,
-              onChanged: (v) => setState(() => _resisted = v),
-              title: const Text('I felt the urge but resisted'),
-              secondary: Icon(_resisted ? Icons.shield : Icons.shield_outlined,
-                  color: _resisted ? riskColor(RiskLevel.low) : null),
+            PillToggle<EntryKind>(
+              options: const [(EntryKind.episode, 'Phone episode'), (EntryKind.checkIn, 'Check-in')],
+              value: _kind,
+              onChanged: (v) => setState(() => _kind = v),
             ),
-            if (!_resisted) ...[
-              Text('How long, roughly? ${_duration.round()} min',
-                  style: t.textTheme.titleSmall),
-              Slider(
-                value: _duration,
-                min: 5,
-                max: 180,
-                divisions: 35,
-                label: '${_duration.round()} min',
-                onChanged: (v) => setState(() => _duration = v),
-              ),
-            ],
+            const SizedBox(height: 14),
+            WaterCard(children: [
+              Row(children: [
+                Expanded(child: Text(isEpisode ? 'When did it start?' : 'Time', style: rowLabel)),
+                ActionChip(
+                  label: Text(DateFormat('EEE, h:mm a').format(_at)),
+                  onPressed: _pickTime,
+                ),
+              ]),
+              if (isEpisode) ...[
+                Row(children: [
+                  const Expanded(child: Text('I felt the urge but resisted', style: rowLabel)),
+                  Switch(value: _resisted, onChanged: (v) => setState(() => _resisted = v)),
+                ]),
+                if (!_resisted) ...[
+                  Row(children: [
+                    const Expanded(child: Text('How long, roughly?', style: rowLabel)),
+                    Text('${_duration.round()} min',
+                        style: t.textTheme.titleLarge?.copyWith(
+                            fontSize: 18, color: dark ? Sea.gold : Sea.reef)),
+                  ]),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: dark ? Sea.surface : Sea.shallows,
+                      thumbColor: dark ? Sea.sand : Sea.reef,
+                      trackHeight: 6,
+                    ),
+                    child: Slider(
+                      value: _duration,
+                      min: 5,
+                      max: 180,
+                      divisions: 35,
+                      label: '${_duration.round()} min',
+                      onChanged: (v) => setState(() => _duration = v),
+                    ),
+                  ),
+                ],
+              ],
+            ]),
           ],
-          ],
-          const SizedBox(height: 4),
-          Text(isEpisode ? 'What pulled you in?' : "What's on your mind?",
-              style: t.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: Trigger.values
-                .map((tr) => FilterChip(
-                      avatar: Icon(tr.icon, size: 18),
-                      label: Text(tr.label),
-                      selected: _triggers.contains(tr),
-                      onSelected: (v) => setState(
-                          () => v ? _triggers.add(tr) : _triggers.remove(tr)),
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 18),
-          ScalePicker(
-              label: 'Mood',
-              value: _mood,
-              faces: ScalePicker.moodFaces,
-              onChanged: (v) => setState(() => _mood = v)),
           const SizedBox(height: 14),
-          ScalePicker(
-              label: 'Stress',
-              value: _stress,
-              faces: ScalePicker.stressFaces,
-              onChanged: (v) => setState(() => _stress = v)),
+          WaterCard(gap: 12, children: [
+            SectionLabel(isEpisode ? 'What pulled you in?' : "What's on your mind?"),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final tr in Trigger.values)
+                  FilterChip(
+                    label: Text(tr.label),
+                    showCheckmark: false,
+                    selected: _triggers.contains(tr),
+                    onSelected: (v) => setState(() => v ? _triggers.add(tr) : _triggers.remove(tr)),
+                  ),
+              ],
+            ),
+          ]),
           const SizedBox(height: 14),
-          ScalePicker(
-              label: 'Urge to check your phone',
-              value: _craving,
-              faces: ScalePicker.urgeFaces,
-              onChanged: (v) => setState(() => _craving = v)),
-          const SizedBox(height: 18),
+          WaterCard(gap: 16, children: [
+            ScalePicker(label: 'Mood', value: _mood, onChanged: (v) => setState(() => _mood = v)),
+            ScalePicker(label: 'Stress', value: _stress, onChanged: (v) => setState(() => _stress = v)),
+            ScalePicker(
+                label: 'Urge to check your phone',
+                value: _craving,
+                onChanged: (v) => setState(() => _craving = v)),
+          ]),
+          const SizedBox(height: 14),
           TextField(
             controller: _note,
             minLines: 2,
             maxLines: 4,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Anything else? (optional) e.g. "avoiding my assignment"',
+              fillColor: dark ? const Color(0x66061A24) : x.inset,
             ),
           ),
           const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: _save,
-            icon: const Icon(Icons.check),
-            label: const Text('Save to memory'),
-            style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16)),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: const [BoxShadow(color: Color(0x29E9B872), spreadRadius: 6)],
+            ),
+            child: FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('Save to memory'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                textStyle: const TextStyle(fontFamily: 'Nunito', fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
           ),
         ],
       ),
@@ -221,11 +220,10 @@ class _DetectedHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Card(
-      color: t.colorScheme.primaryContainer.withValues(alpha: 0.6),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Row(children: [
-          Icon(groupIcon(draft.group), color: t.colorScheme.primary),
+          Icon(groupIcon(draft.group), color: AnchorColors.of(context).label),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
