@@ -1,98 +1,143 @@
-/* Chart colours: the validated reference palette (categorical slots 1-4 in
-   their fixed order, status palette), light and dark steps. */
+/* Matches the Anchor app: Material 3 colours from the app's seed #6C63FF
+   (lavender surfaces, indigo accent), rounded cards, Roboto, and the app's
+   own risk colours for Low / Medium / High.
+   Chart series (slots 1-4, fixed order) and the risk colours were checked
+   with the dataviz palette validator against the card surface, light and
+   dark (lightness, chroma, colour-blind separation). */
 :root {
   color-scheme: light;
-  --page: #f9f9f9;
-  --surface-1: #ffffff;
-  --text-primary: #191919;
-  --text-secondary: #666666;
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
-  --border: rgba(11, 11, 11, 0.10);
-  --accent: #2370cd;
-  --series-1: #257de0;
+  --page: #fcf8ff;
+  --surface-1: #f6f2fa;
+  --surface-2: #ffffff;
+  --primary: #5a52c4;
+  --on-primary: #ffffff;
+  --primary-container: #e3dfff;
+  --on-primary-container: #160066;
+  --text-primary: #1c1b20;
+  --text-secondary: #47464f;
+  --grid: #e5e1ec;
+  --axis: #c8c5d0;
+  --border: rgba(90, 82, 196, 0.10);
+  --accent: #5a52c4;
+  --series-1: #6c63ff;
   --series-2: #f47230;
   --series-3: #00b894;
   --series-4: #f2a600;
-  --status-good: #0aac23;
-  --status-warning: #fbb315;
-  --status-critical: #dc3c3d;
-  --warn-text: #a35a00;
+  --status-good: #2ead7a;
+  --status-warning: #f2a33a;
+  --status-critical: #e5566b;
+  --status-ink: #1c1b20;
+  --warn-text: #9a5a00;
+  --shadow: 0 1px 2px rgba(45, 42, 74, .06), 0 4px 14px rgba(45, 42, 74, .05);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --page: #0b0b0b;
-    --surface-1: #191919;
-    --text-primary: #efefef;
-    --text-secondary: #9c9c9c;
-    --grid: #303030;
-    --axis: #474747;
-    --border: rgba(255, 255, 255, 0.10);
-    --accent: #6aabf1;
-    --series-1: #338ced;
+    --page: #131318;
+    --surface-1: #1c1b20;
+    --surface-2: #2a2930;
+    --primary: #c5c0ff;
+    --on-primary: #2a1f8f;
+    --primary-container: #4239ab;
+    --on-primary-container: #e3dfff;
+    --text-primary: #e5e1e9;
+    --text-secondary: #c8c5d0;
+    --grid: #34333b;
+    --axis: #47464f;
+    --border: rgba(197, 192, 255, 0.10);
+    --accent: #c5c0ff;
+    --series-1: #8f88ff;
     --series-2: #e76624;
     --series-3: #00a888;
     --series-4: #d28e05;
-    --warn-text: #fbb315;
+    --warn-text: #f2a33a;
+    --shadow: none;
   }
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.5 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--page);
   color: var(--text-primary);
 }
+
+/* Header: Mira, the app name, and who is signed in */
 header {
-  display: flex; gap: 10px; align-items: center;
-  padding: 12px 24px; background: var(--surface-1); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 5;
+  display: flex; gap: 12px; align-items: center;
+  padding: 10px 24px;
+  background: color-mix(in srgb, var(--page) 85%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
 }
+.brand { display: flex; gap: 10px; align-items: center; color: inherit; text-decoration: none; }
+.brand-mark {
+  width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--primary-container);
+}
+.brand-mark svg { width: 32px; height: 32px; }
+.brand-name { font-size: 18px; font-weight: 600; letter-spacing: .2px; }
+.brand-sub { color: var(--text-secondary); font-size: 12px; }
 #session { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--text-secondary); }
-main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 48px; }
-h1 { font-size: 22px; margin: 8px 0 4px; }
-h2 { font-size: 15px; margin: 0 0 12px; }
-a { color: var(--accent); }
-code { font-size: 12px; }
+
+main { max-width: 1200px; margin: 0 auto; padding: 20px 24px 56px; }
+h1 { font-size: 26px; font-weight: 600; margin: 8px 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; color: var(--text-primary); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-size: 12px; background: var(--primary-container); color: var(--on-primary-container); padding: 1px 6px; border-radius: 6px; }
 .muted { color: var(--text-secondary); }
 .warn { color: var(--warn-text); }
 .error { color: var(--status-critical); }
 
 .card {
-  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
-  padding: 16px; margin: 12px 0;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 20px;
+  padding: 18px 20px; margin: 14px 0; box-shadow: var(--shadow);
 }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 12px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 0 14px; }
 
 button {
-  font: inherit; padding: 6px 12px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  font: inherit; font-weight: 500; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--axis); background: transparent; color: var(--primary);
+  transition: background .15s;
 }
-button[type="submit"] { background: var(--accent); color: #fff; border: 0; }
+button:hover:not(:disabled) { background: var(--primary-container); }
+button[type="submit"] { background: var(--primary); color: var(--on-primary); border: 0; }
+button[type="submit"]:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); }
 button:disabled { opacity: .5; cursor: default; }
 
-.signin { max-width: 360px; margin: 48px auto; display: grid; gap: 12px; }
-.signin label { display: grid; gap: 4px; color: var(--text-secondary); }
+/* Sign-in */
+.signin { max-width: 380px; margin: 56px auto; display: grid; gap: 14px; padding: 28px; }
+.signin-mira { justify-self: center; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-container); }
+.signin-mira svg { width: 60px; height: 60px; }
+.signin h2 { text-align: center; font-size: 18px; margin: 0; }
+.signin label { display: grid; gap: 6px; color: var(--text-secondary); font-size: 13px; }
 .signin input {
-  font: inherit; padding: 8px; border-radius: 6px;
-  border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary);
+  font: inherit; padding: 12px 14px; border-radius: 14px; border: 2px solid transparent;
+  background: var(--surface-2); color: var(--text-primary); outline: none;
 }
+.signin input:focus { border-color: var(--primary); }
 
 /* Stat tiles */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 12px 0; }
-.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }
+.tile {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 18px;
+  padding: 14px 16px; box-shadow: var(--shadow);
+}
 .tile-label { color: var(--text-secondary); font-size: 12px; }
-.tile-value { font-size: 24px; font-weight: 600; margin: 2px 0; }
+.tile-value { font-size: 26px; font-weight: 600; margin: 2px 0; color: var(--primary); font-variant-numeric: tabular-nums; }
 .tile-sub { color: var(--text-secondary); font-size: 12px; }
 
 /* Tables */
-.table-wrap { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+.table-wrap { overflow-x: auto; max-height: 480px; overflow-y: auto; border-radius: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-th { color: var(--text-secondary); font-weight: 500; position: sticky; top: 0; background: var(--surface-1); }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 500; font-size: 12px; position: sticky; top: 0; background: var(--surface-1); }
+tbody tr:hover td { background: color-mix(in srgb, var(--primary-container) 35%, transparent); }
 details { margin-top: 8px; }
-summary { cursor: pointer; color: var(--text-secondary); }
+summary { cursor: pointer; color: var(--primary); font-weight: 500; }
 
 /* Charts */
 .chart { width: 100%; height: auto; display: block; }
@@ -101,30 +146,30 @@ summary { cursor: pointer; color: var(--text-secondary); }
 .chart .gap { stroke: var(--axis); stroke-width: 2; stroke-dasharray: 2 2; }
 .chart .tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart .hit { fill: transparent; }
-.chart .hit:hover { fill: var(--text-primary); fill-opacity: .04; }
-.legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; color: var(--text-secondary); font-size: 12px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.chart .hit:hover { fill: var(--primary); fill-opacity: .06; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 10px; color: var(--text-secondary); font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 
-.hbars { display: grid; gap: 6px; }
+.hbars { display: grid; gap: 8px; }
 .hbar { display: grid; grid-template-columns: 140px 1fr 40px; gap: 8px; align-items: center; }
 .hbar-label { color: var(--text-primary); }
-.hbar-track { height: 10px; }
-.hbar-fill { display: block; height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.hbar-track { height: 12px; border-radius: 6px; background: var(--grid); }
+.hbar-fill { display: block; height: 12px; border-radius: 6px; min-width: 4px; }
 .hbar-value { text-align: right; font-variant-numeric: tabular-nums; }
 
-.risk-strip { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
+.risk-strip { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
 .risk-cell {
-  width: 22px; height: 22px; border-radius: 4px; display: grid; place-items: center;
-  font-size: 11px; font-weight: 600; color: #fff; cursor: default;
+  width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 600; color: var(--status-ink); cursor: default;
 }
-.badge { padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; color: #fff; }
+.badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--status-ink); }
 .status-good { background: var(--status-good); }
-.status-warning { background: var(--status-warning); color: #0b0b0b; }
+.status-warning { background: var(--status-warning); }
 .status-critical { background: var(--status-critical); }
 .status-none { background: var(--axis); }
 
 #viz-tip {
   position: fixed; display: none; z-index: 10; pointer-events: none; max-width: 320px;
-  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .15); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+  background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(45, 42, 74, .18); border-radius: 12px; padding: 8px 12px; font-size: 12px;
 }

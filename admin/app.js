@@ -2,6 +2,7 @@
 // Sign-in is an admin account (docs/firebase_setup.md step 5); the
 // Firestore rules let admins read everything and write nothing.
 
+import { miraSvg } from './mira.js';
 import { attachTooltip, esc, hBars, riskStrip, stackedBars } from './charts.js';
 import {
   agreement, dailySeries, fmtMinutes, hoursSince, isRated, localTime, logSummary, nudgeSummary, pct,
@@ -17,6 +18,7 @@ const TRIGGERS = {
 };
 const main = document.getElementById('main');
 const bar = document.getElementById('session');
+document.getElementById('brand-mark').innerHTML = miraSvg();
 // Firebase JS SDK (loaded only when not in demo mode).
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
 let fb = {};
@@ -55,7 +57,9 @@ async function start() {
 function showSignIn(message = '') {
   bar.innerHTML = '';
   main.innerHTML = `<form class="card signin" id="signin">
+      <span class="signin-mira">${miraSvg()}</span>
       <h2>Researcher sign-in</h2>
+      <p class="muted" style="text-align:center;margin:-8px 0 0">Read-only access to the Anchor study</p>
       <label>Email <input name="email" type="email" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Sign in</button>
