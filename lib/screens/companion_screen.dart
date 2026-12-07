@@ -7,6 +7,7 @@ import '../models/fact.dart';
 import '../models/context_note.dart';
 import '../services/app_state.dart';
 import '../services/companion_ai.dart';
+import '../theme/anchor_theme.dart';
 import '../widgets/common.dart';
 
 /// Companion chat: reflective mini vents with fast tags (FR2, FR5, FR7).
@@ -48,164 +49,62 @@ class _CompanionScreenState extends State<CompanionScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final t = Theme.of(context);
     _scrollToEnd();
+    // One row per message, with a day pill before the first of each day.
+    final rows = <Widget>[];
+    DateTime? day;
+    for (final m in s.chat) {
+      final d = DateTime(m.at.year, m.at.month, m.at.day);
+      if (d != day) {
+        day = d;
+        rows.add(_DayPill(day: d));
+      }
+      rows.add(_Bubble(msg: m, mood: s.petMood));
+    }
+    if (s.companionTyping) rows.add(_TypingBubble(mood: s.petMood));
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        title: Row(children: [
-          MiraAvatar(size: 36, mood: s.petMood),
-          const SizedBox(width: 10),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Mira'),
-            Text(
-                !s.ai.online
-                    ? 'Offline mode'
-                    : s.ai.provider == LlmProvider.proxy
-                        ? 'AI companion'
-                        : 'AI companion · ${s.ai.model}',
-                style: t.textTheme.labelSmall),
-          ]),
-        ]),
-        actions: [
-          if (s.chat.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear conversation',
-              icon: const Icon(Icons.delete_sweep_outlined),
-              onPressed: () => s.clearChat(),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: s.chat.isEmpty
-                ? _EmptyChat(level: s)
-                : ListView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.all(16),
-                    itemCount: s.chat.length + (s.companionTyping ? 1 : 0),
-                    itemBuilder: (_, i) {
-                      if (i == s.chat.length) return const _TypingBubble();
-                      return _Bubble(msg: s.chat[i]);
-                    },
-                  ),
-          ),
-          for (final f in s.pendingFacts) _RememberCard(fact: f),
-          if (s.pendingNotes.isNotEmpty) _AddNotesCard(key: ValueKey(s.pendingNotes), notes: s.pendingNotes),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: fastTags
-                  .map((tag) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                            label: Text(tag),
-                            onPressed: s.companionTyping ? null : () => _send(tag)),
-                      ))
-                  .toList(),
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-              child: Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _input,
-                    minLines: 1,
-                    maxLines: 4,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                        hintText: "Vent, reflect, or tell me what's up…",
-                        contentPadding:
-                            EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
-                    onSubmitted: _send,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: s.companionTyping ? null : () => _send(_input.text),
-                  icon: const Icon(Icons.send),
-                ),
-              ]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyChat extends StatelessWidget {
-  const _EmptyChat({required this.level});
-
-  final AppState level;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          MiraAvatar(size: 96, mood: level.petMood),
-          const SizedBox(height: 16),
-          Text('This is your space to vent',
-              style: t.textTheme.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          Text(
-            "Tell me what's happening when you reach for your phone. "
-            "I'll use what you've logged to reflect it back to you.",
-            textAlign: TextAlign.center,
-            style: t.textTheme.bodyMedium,
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.msg});
-
-  final ChatMessage msg;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final me = msg.fromUser;
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: me ? t.colorScheme.primary : t.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(me ? 18 : 4),
-            bottomRight: Radius.circular(me ? 4 : 18),
-          ),
-        ),
+      body: SafeArea(
+        bottom: false,
         child: Column(
-          crossAxisAlignment:
-              me ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            Text(msg.text,
-                style: TextStyle(
-                    color: me ? t.colorScheme.onPrimary : t.colorScheme.onSurface)),
-            const SizedBox(height: 4),
-            Text(DateFormat('h:mm a').format(msg.at),
-                style: t.textTheme.labelSmall?.copyWith(
-                    color: (me ? t.colorScheme.onPrimary : t.colorScheme.onSurface)
-                        .withValues(alpha: 0.6))),
+            _Header(state: s),
+            Expanded(
+              child: s.chat.isEmpty
+                  ? const _EmptyChat()
+                  : ListView(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      children: rows,
+                    ),
+            ),
+            for (final f in s.pendingFacts) _RememberCard(fact: f),
+            if (s.pendingNotes.isNotEmpty)
+              _AddNotesCard(key: ValueKey(s.pendingNotes), notes: s.pendingNotes),
+            SizedBox(
+              height: 46,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                children: [
+                  for (final tag in fastTags)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _QuickReply(
+                        label: tag,
+                        onTap: s.companionTyping ? null : () => _send(tag),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: _InputPill(
+                controller: _input,
+                busy: s.companionTyping,
+                onSend: _send,
+              ),
+            ),
           ],
         ),
       ),
@@ -213,23 +112,371 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-class _TypingBubble extends StatelessWidget {
-  const _TypingBubble();
+/// Centred otter, name and which model is answering.
+class _Header extends StatelessWidget {
+  const _Header({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final t = Theme.of(context);
+    final x = AnchorColors.of(context);
+    final dark = t.brightness == Brightness.dark;
+    final online = s.ai.online;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: Stack(children: [
+        Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: Stack(children: [
+                MiraAvatar(size: 64, mood: s.petMood),
+                Positioned(
+                  right: 2,
+                  bottom: 2,
+                  child: Semantics(
+                    label: online ? 'Online' : 'Offline',
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: online ? Sea.low : x.muted,
+                        border: Border.all(color: x.gradient.first, width: 3),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 6),
+            Text('Mira', style: t.textTheme.headlineSmall?.copyWith(fontSize: 24)),
+            Text(
+              !online
+                  ? 'Offline mode'
+                  : s.ai.provider == LlmProvider.proxy
+                      ? 'AI companion'
+                      : 'AI companion · ${s.ai.model}',
+              textAlign: TextAlign.center,
+              style: t.textTheme.bodySmall?.copyWith(
+                  fontSize: 12, color: dark ? const Color(0xFFE3F2F4) : x.muted),
+            ),
+          ]),
+        ),
+        if (s.chat.isNotEmpty)
+          Positioned(
+            right: 0,
+            top: 0,
+            child: RoundIconButton(
+              icon: Icons.delete_sweep_outlined,
+              tooltip: 'Clear conversation',
+              onPressed: () => s.clearChat(),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class _DayPill extends StatelessWidget {
+  const _DayPill({required this.day});
+
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = AnchorColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = today.difference(day).inDays;
+    final label = diff == 0
+        ? (now.hour >= 18 ? 'Tonight' : 'Today')
+        : diff == 1
+            ? 'Yesterday'
+            : DateFormat('EEE d MMM').format(day);
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.only(top: 4, bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0x8C061A24) : x.inset,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.2,
+            color: x.label,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyChat extends StatelessWidget {
+  const _EmptyChat();
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: t.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Text('Mira is thinking…', style: t.textTheme.bodySmall),
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('This is your space to vent',
+              style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text(
+            "Tell me what's happening when you reach for your phone. "
+            "I'll use what you've logged to reflect it back to you.",
+            textAlign: TextAlign.center,
+            style: t.textTheme.bodyMedium?.copyWith(color: AnchorColors.of(context).muted),
+          ),
+        ]),
       ),
+    );
+  }
+}
+
+/// Mira's bubbles are see-through teal with the otter beside them; yours are
+/// sand on the right.
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.msg, required this.mood});
+
+  final ChatMessage msg;
+  final PetMood mood;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final x = AnchorColors.of(context);
+    final dark = t.brightness == Brightness.dark;
+    final me = msg.fromUser;
+    final width = MediaQuery.of(context).size.width;
+    final time = Text(
+      DateFormat('h:mm a').format(msg.at),
+      style: TextStyle(fontSize: 11, color: dark ? const Color(0xFF8FB8C0) : x.muted),
+    );
+    const body = TextStyle(fontSize: 14, height: 1.45);
+    if (me) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Container(
+            constraints: BoxConstraints(maxWidth: width * 0.78),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: dark ? Sea.sand : Sea.reef,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(6),
+              ),
+            ),
+            child: Text(msg.text, style: body.copyWith(color: dark ? Sea.abyss : Sea.sand)),
+          ),
+          const SizedBox(height: 4),
+          time,
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          ExcludeSemantics(child: MiraAvatar(size: 28, mood: mood)),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              constraints: BoxConstraints(maxWidth: width * 0.86 - 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: dark ? const Color(0x8C1A6676) : x.card,
+                border: Border.all(color: dark ? const Color(0x338CC7D1) : x.cardBorder),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(6),
+                  bottomRight: Radius.circular(20),
+                ),
+              ),
+              child: Text(msg.text, style: body.copyWith(color: t.colorScheme.onSurface)),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Padding(padding: const EdgeInsets.only(left: 36), child: time),
+      ]),
+    );
+  }
+}
+
+/// Three dots that pulse in turn while Mira is writing.
+class _TypingBubble extends StatefulWidget {
+  const _TypingBubble({required this.mood});
+
+  final PetMood mood;
+
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final x = AnchorColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dot = dark ? Sea.surface : Sea.shallows;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(children: [
+        ExcludeSemantics(child: MiraAvatar(size: 28, mood: widget.mood)),
+        const SizedBox(width: 8),
+        Semantics(
+          label: 'Mira is thinking',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: dark ? const Color(0x661A6676) : x.card,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, __) => Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 5),
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      // The bright dot moves left to right: 1, .65, .35.
+                      color: dot.withValues(
+                          alpha: const [1.0, .65, .35][((_c.value * 3).floor() - i) % 3]),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _QuickReply extends StatelessWidget {
+  const _QuickReply({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = AnchorColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Opacity(
+      opacity: onTap == null ? .5 : 1,
+      child: Material(
+        color: dark ? const Color(0x990F4C5C) : x.card,
+        shape: StadiumBorder(
+          side: BorderSide(color: dark ? const Color(0x4D8CC7D1) : x.cardBorder),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: dark ? Sea.sand : Sea.reef,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Rounded message field with the gold send button inside it.
+class _InputPill extends StatelessWidget {
+  const _InputPill({required this.controller, required this.busy, required this.onSend});
+
+  final TextEditingController controller;
+  final bool busy;
+  final ValueChanged<String> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = AnchorColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.fromLTRB(18, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xD90F4C5C) : x.card,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: dark ? const Color(0x408CC7D1) : x.cardBorder),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: TextField(
+            controller: controller,
+            minLines: 1,
+            maxLines: 4,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(fontSize: 14),
+            decoration: const InputDecoration(
+              hintText: "Vent, reflect, or tell me what's up…",
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: 12),
+            ),
+            onSubmitted: onSend,
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Send',
+          onPressed: busy ? null : () => onSend(controller.text),
+          icon: const Icon(Icons.send_rounded, size: 20),
+          style: IconButton.styleFrom(
+            fixedSize: const Size(44, 44),
+            backgroundColor: Sea.gold,
+            foregroundColor: Sea.abyss,
+            disabledBackgroundColor: Sea.gold.withValues(alpha: .45),
+            disabledForegroundColor: Sea.abyss.withValues(alpha: .6),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -248,7 +495,6 @@ class _RememberCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: Card(
-        color: t.colorScheme.secondaryContainer,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -298,7 +544,6 @@ class _AddNotesCardState extends State<_AddNotesCard> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       child: Card(
-        color: t.colorScheme.tertiaryContainer,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
