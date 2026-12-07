@@ -98,6 +98,12 @@ class MainActivity : FlutterActivity() {
                         .putString("headsUpPlan", call.argument<String>("json") ?: "{}").apply()
                     result.success(null)
                 }
+                "setReviewPlan" -> {
+                    // D5: when each day's last block ends, epoch ms.
+                    MiraConfig.prefs(this).edit()
+                        .putString("reviewPlan", call.argument<String>("json") ?: "{}").apply()
+                    result.success(null)
+                }
                 "pauseLimitWarnings" -> {
                     // C3 gentle evening: 0 lifts the pause.
                     val until = call.argument<Number>("until")?.toLong() ?: 0L

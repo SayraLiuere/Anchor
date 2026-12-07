@@ -8,6 +8,7 @@ import 'screens/home_screen.dart';
 import 'screens/insights_screen.dart';
 import 'screens/memory_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/review_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'services/app_state.dart';
 import 'services/firestore_store.dart';
@@ -103,7 +104,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   }
 
   /// A tapped notification asks to log: "checkin", "log" (newest draft if
-  /// any) or `draft:<id>` (that detected session).
+  /// any), `draft:<id>` (that detected session) or "review" (D5).
   void _handlePendingAction(AppState s) {
     if (s.pendingAction == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -112,6 +113,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       select(0);
       // D1 heads-up: just open the app on Home.
       if (action == 'open') return;
+      if (action == 'review') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReviewScreen()));
+        return;
+      }
       if (action == 'checkin') {
         openLogSheet(context, EntryKind.checkIn);
         return;

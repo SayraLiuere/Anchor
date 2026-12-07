@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import 'cloud_screen.dart';
 import 'plans_screen.dart';
 import 'remembered_screen.dart';
+import 'review_screen.dart';
 import 'screen_time_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -48,6 +49,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
       ) ??
       false;
+
+  /// D5: how often Mira's trigger guesses match the user's answers.
+  String _reviewSubtitle(AppState state) {
+    final a = state.agreement;
+    if (a.shown + a.blind == 0) return "Look back at today's long sessions";
+    String pct(double? r) => r == null ? '–' : '${(r * 100).round()}%';
+    return "Mira's guess accepted ${pct(a.acceptRate)} of ${a.shown} · "
+        'matched on your own ${pct(a.agreementRate)} of ${a.blind}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -207,6 +217,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                   context, MaterialPageRoute(builder: (_) => const PlansScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.nights_stay_outlined),
+              title: const Text('Evening review'),
+              subtitle: Text(_reviewSubtitle(state)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const ReviewScreen())),
             ),
           ),
           const SizedBox(height: 12),

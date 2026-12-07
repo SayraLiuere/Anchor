@@ -167,8 +167,9 @@ class BehaviourFeatures {
         .subtract(Duration(days: windowDays - 1));
     final recent = logs.where((l) => !l.timestamp.isBefore(startDay)).toList();
     final episodes = recent.where((l) => l.kind == EntryKind.episode).toList();
-    // Answers tapped on a notification (D2, D3) carry no real mood or stress.
-    final rated = recent.where((l) => l.nudgeId == null && l.source != 'nudge');
+    // Answers tapped on a notification (D2, D3) or given in the evening
+    // review (D5) carry no real mood or stress.
+    final rated = recent.where((l) => l.rated);
 
     double mean(Iterable<num> xs) =>
         xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;

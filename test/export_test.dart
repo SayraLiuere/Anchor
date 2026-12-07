@@ -26,11 +26,11 @@ void main() {
         logs: logs,
       ))) as Map<String, dynamic>;
 
-  test('export v2 has exactly the spec keys', () {
+  test('export v2 has exactly the spec keys (plus D5 trigger_labels)', () {
     final e = export();
     expect(e.keys.toSet(), {
       'schema_version', 'exported_at', 'app_version',
-      'daily', 'hourly', 'logs', 'nudges',
+      'daily', 'hourly', 'logs', 'nudges', 'trigger_labels',
     });
     expect(e['schema_version'], 2);
     expect(e['app_version'], '1.0.0+1');

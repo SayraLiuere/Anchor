@@ -102,13 +102,14 @@ Map<String, dynamic> _log(LogEntry l, DateTime now) {
         '${DateFormat('HH:mm').format(l.timestamp)}',
     'kind': l.kind == EntryKind.episode ? 'episode' : 'check-in',
     'triggers': [for (final t in l.triggers) t.label.toLowerCase()],
-    // Tapped on a notification: no ratings were asked, so none are sent.
-    if (l.nudgeId == null) ...{
+    // Tapped on a notification or in the evening review: no ratings were
+    // asked, so none are sent.
+    if (l.rated) ...{
       'mood_1to5': l.mood,
       'stress_1to5': l.stress,
       'urge_1to5': l.craving,
     } else
-      'answered_on': 'a notification',
+      'answered_on': l.source == 'review' ? 'the evening review' : 'a notification',
     if (l.kind == EntryKind.episode) ...{
       'minutes': l.durationMinutes,
       'outcome': l.resisted ? 'resisted' : 'continued',

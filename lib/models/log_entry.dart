@@ -81,12 +81,17 @@ class LogEntry {
   final String? blockType;
 
   /// `nudge` when saved from a notification button (D2) rather than the log
-  /// sheet; such entries carry default mood, stress and urge, so they are
-  /// left out of those averages.
+  /// sheet, `review` from the evening review (D5); such entries carry
+  /// default mood, stress and urge, so they are left out of those averages.
   final String? source;
   final String? nudgeId;
 
   bool get autoDetected => draftId != null;
+
+  /// False for answers given without the rating sliders: tapped on a
+  /// notification (D2, D3) or in the evening review (D5). Their mood, stress
+  /// and urge are defaults and are left out of averages and the AI context.
+  bool get rated => nudgeId == null && source != 'nudge' && source != 'review';
 
   bool get isLateNight => timestamp.hour >= 23 || timestamp.hour < 5;
 

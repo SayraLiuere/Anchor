@@ -20,6 +20,8 @@ import 'memory.dart';
 import '../models/fact.dart';
 import '../models/if_then_plan.dart';
 import 'plans.dart';
+import '../models/trigger_label.dart';
+import 'review.dart';
 import '../models/context_note.dart';
 import 'features.dart';
 import 'risk_grid.dart';
@@ -54,7 +56,8 @@ class AppState extends ChangeNotifier {
   /// v8 (D2): adds nudge_events; logs can have source and nudge_id.
   /// v9 (cloud sync): adds cloud and risk_daily.
   /// v10 (D4): adds plans.
-  static const schemaVersion = 10;
+  /// v11 (D5): adds trigger_labels; logs can have source `review`.
+  static const schemaVersion = 11;
 
   /// True when the bundled Random Forest loaded (used with screen time on).
   bool get forestAvailable => riskEngine.forest != null;
@@ -159,6 +162,10 @@ class AppState extends ChangeNotifier {
         plans = (j['plans'] as List? ?? [])
             .map((e) => IfThenPlan.fromJson(e as Map<String, dynamic>))
             .whereType<IfThenPlan>()
+            .toList();
+        labels = (j['trigger_labels'] as List? ?? [])
+            .map((e) => TriggerLabel.fromJson(e as Map<String, dynamic>))
+            .whereType<TriggerLabel>()
             .toList();
         blocks = (j['blocks'] as List? ?? [])
             .map((e) => ScheduleBlock.fromJson(e as Map<String, dynamic>))
@@ -352,6 +359,7 @@ class AppState extends ChangeNotifier {
       'blocks': blocks.map((b) => b.toJson()).toList(),
       'facts': facts.map((f) => f.toJson()).toList(),
       'plans': plans.map((p) => p.toJson()).toList(),
+      'trigger_labels': labels.map((l) => l.toJson()).toList(),
       'context_notes': notes.map((n) => n.toJson()).toList(),
       'nudge_events': nudgeEvents.map((n) => n.toJson()).toList(),
       'risk_daily': riskDaily.map((r) => r.toJson()).toList(),
@@ -424,6 +432,7 @@ class AppState extends ChangeNotifier {
     String note = '',
     DateTime? at,
     DetectedSession? draft,
+    String? source,
   }) {
     final when = at ?? DateTime.now();
     // C1: label the log with the block running at that time. A drafted
@@ -446,6 +455,7 @@ class AppState extends ChangeNotifier {
       draftId: draft?.id,
       blockId: tag?.$1,
       blockType: tag?.$2,
+      source: source,
     );
     logs.add(entry);
     plans = countPlansForLog(plans, entry); // D4
@@ -832,7 +842,100 @@ class AppState extends ChangeNotifier {
     ));
     // D2: class, study and work ranges for the calendar-aware nudge.
     screen.pushFocusPlan(focusPlanJson(focusRanges(schedule, now)));
+    // D5: when each day's last block ends, for the evening review.
+    screen.pushReviewPlan(reviewTimes(schedule, now));
   }
+
+  // ---------- Evening review (D5) ----------
+
+  /// Session triggers from the evening review, the user's and inferred ones.
+  /// Stored as `trigger_labels`.
+  List<TriggerLabel> labels = [];
+
+  final _random = Random();
+
+  /// Today's finished sessions of 15+ minutes, fresh from usage data. Asks
+  /// for the permission itself: opened from the notification on a cold
+  /// start, the first refresh may not have run yet.
+  Future<List<DetectedSession>> todaysLongSessions() async {
+    usageGranted = await screen.hasUsagePermission();
+    if (!usageGranted) return [];
+    final now = DateTime.now();
+    final read = await screen.episodes(DateTime(now.year, now.month, now.day), now,
+        minMinutes: reviewMinMinutes);
+    return reviewSessions(read, now);
+  }
+
+  /// The log already saved for a session, if any.
+  LogEntry? logForSession(String sessionId) =>
+      logs.where((l) => l.draftId == sessionId).lastOrNull;
+
+  TriggerLabel? labelForSession(String sessionId) =>
+      labels.where((l) => l.sessionId == sessionId).lastOrNull;
+
+  /// What to ask about [s]: the history's suggestion, and whether to show it
+  /// (about 1 in 5 times it is hidden, to measure agreement).
+  (Suggestion?, bool shown) reviewQuestion(DetectedSession s) {
+    final sug = suggestTrigger(confirmations(logs), s.group, s.start.hour);
+    return (sug, sug != null && !askBlind(_random));
+  }
+
+  /// Saves the user's answer for the worst session of the day: an episode
+  /// log (no ratings asked) and its label. Then labels the rest of
+  /// [today]'s sessions where the history is strong enough. Returns those
+  /// inferred labels.
+  List<TriggerLabel> answerReview({
+    required DetectedSession worst,
+    required Trigger answer,
+    required Suggestion? suggestion,
+    required bool shown,
+    required List<DetectedSession> today,
+  }) {
+    final now = DateTime.now();
+    final history = confirmations(logs); // before this answer is added
+    final existing = logForSession(worst.id);
+    final log = existing ??
+        addLog(
+          kind: EntryKind.episode,
+          mood: 3,
+          stress: 3,
+          craving: 3,
+          triggers: [answer],
+          durationMinutes: worst.minutes.round(),
+          draft: worst,
+          source: 'review',
+        );
+    labels.add(TriggerLabel(
+      id: _uuid.v4(),
+      sessionId: worst.id,
+      group: worst.group,
+      start: worst.start,
+      minutes: worst.minutes,
+      source: LabelSource.user,
+      answer: answer,
+      suggested: existing == null ? suggestion?.trigger : null,
+      suggestionShown: existing == null && shown,
+      worst: true,
+      logId: log.id,
+      at: now,
+    ));
+    final inferred = inferLabels(
+      sessions: today,
+      history: history,
+      done: {
+        for (final l in labels) l.sessionId,
+        for (final l in logs) if (l.draftId != null) l.draftId!,
+      },
+      newId: _uuid.v4,
+      now: now,
+    );
+    labels.addAll(inferred);
+    _changed();
+    return inferred;
+  }
+
+  /// Agreement between the user's answers and the history's suggestions.
+  AgreementStats get agreement => AgreementStats(labels);
 
   // ---------- Cloud database (Firestore) ----------
 
@@ -1061,6 +1164,7 @@ class AppState extends ChangeNotifier {
     facts.clear();
     pendingFacts.clear();
     plans.clear();
+    labels.clear();
     notes.clear();
     pendingNotes.clear();
     riskDaily.clear();
@@ -1076,6 +1180,7 @@ class AppState extends ChangeNotifier {
         hourly: usageHourly,
         logs: logs,
         nudges: [for (final n in nudgeEvents) n.toJson()],
+        triggerLabels: [for (final l in labels) l.toJson()],
       ));
 
   /// Writes the export to a temporary file for the share sheet.

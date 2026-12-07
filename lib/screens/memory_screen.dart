@@ -173,9 +173,12 @@ class _MemoryTile extends StatelessWidget {
                         if (e.appLabel != null)
                           _Tag(icon: Icons.auto_awesome, text: e.appLabel!),
                         ...e.triggers.map((tr) => _Tag(icon: tr.icon, text: tr.label)),
-                        // Answered on a notification (D2, D3): no ratings were asked.
+                        // Answered on a notification (D2, D3) or in the evening
+                        // review (D5): no ratings were asked.
                         if (e.nudgeId != null)
                           const _Tag(icon: Icons.notifications_outlined, text: 'from a nudge')
+                        else if (e.source == 'review')
+                          const _Tag(icon: Icons.nights_stay_outlined, text: 'evening review')
                         else ...[
                           _Tag(text: '${ScalePicker.moodFaces[e.mood - 1]} mood ${e.mood}'),
                           _Tag(text: 'stress ${e.stress}'),

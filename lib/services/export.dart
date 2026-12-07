@@ -6,7 +6,7 @@ import 'usage_snapshots.dart';
 /// Export v2 (E2, FR30, thesis 3.8): the participant's data for analysis.
 ///
 /// Contains the saved day-by-day and hourly screen time, every log and (from
-/// D3) nudge events. It never contains the display name, the chat or any API
+/// D3) nudge events, and (from D5) trigger labels. It never contains the display name, the chat or any API
 /// key. Its schema_version is the export format, separate from the
 /// version of second_brain.json.
 const exportSchemaVersion = 2;
@@ -18,6 +18,7 @@ Map<String, dynamic> buildExport({
   required List<HourUsage> hourly,
   required List<LogEntry> logs,
   List<Map<String, dynamic>> nudges = const [],
+  List<Map<String, dynamic>> triggerLabels = const [],
 }) {
   final days = [...daily]..sort((a, b) => a.date.compareTo(b.date));
   final hours = [...hourly]
@@ -35,6 +36,8 @@ Map<String, dynamic> buildExport({
     'hourly': hours.map((h) => h.toJson()).toList(),
     'logs': entries.map((l) => l.toJson()).toList(),
     'nudges': nudges,
+    // D5: evening-review answers, Mira's suggestions and inferred labels.
+    'trigger_labels': triggerLabels,
   };
 }
 

@@ -288,6 +288,10 @@ class ScreenTimeService {
   Future<void> pushHeadsUpPlan(Map<String, dynamic> plan) =>
       _call('setHeadsUpPlan', {'json': jsonEncode(plan)});
 
+  /// When to send the evening review on the coming days (D5), epoch ms.
+  Future<void> pushReviewPlan(List<int> times) =>
+      _call('setReviewPlan', {'json': jsonEncode({'times': times})});
+
   Future<void> markLogged(DateTime day) =>
       _call('markLogged', {'day': DateFormat('yyyy-MM-dd').format(day)});
 

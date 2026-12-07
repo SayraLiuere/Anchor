@@ -75,6 +75,8 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         const val CH_NUDGE = "mira_nudges"
         const val CH_REMIND = "mira_reminders"
         const val EXTRA_ACTION = "mira_action"
+        /** Same as reviewMinMinutes in lib/services/review.dart (D5). */
+        const val REVIEW_MIN_MINUTES = 15
     }
 
     private val ctx get() = applicationContext
@@ -177,6 +179,8 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
         headsUp(cfg, prefs, now)
         if (cfg.classNudge && UsageReader.hasPermission(ctx)) FocusNudge.check(ctx, now)
 
+        if (cfg.logReminder) eveningReview(cfg, prefs, now)
+
         if (cfg.logReminder) {
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             val loggedToday = prefs.getString("lastLogDay", "") == today
@@ -233,6 +237,47 @@ class MiraWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
             text = "Around $at is usually a heavy phone time for you. Want to plan something " +
                 "else before it starts? 🐾",
             action = "open",
+        )
+    }
+
+    /**
+     * D5 evening review: once a day, after the last block ends (the app sends
+     * the times, see reviewTimes in lib/services/review.dart; on a day with no
+     * blocks, the reminder hour), when today had a finished session of 15+
+     * minutes. Within 3 hours of that time. It replaces the day's check-in
+     * reminder, so the evening has one notification, not two.
+     */
+    private fun eveningReview(cfg: MiraConfig, prefs: android.content.SharedPreferences, now: Long) {
+        if (!UsageReader.hasPermission(ctx) || prefs.getString("reviewDay", "") == today) return
+        val dayStart = UsageReader.startOfDay()
+        val nextDay = UsageReader.startOfDay(-1)
+        val times = try {
+            JSONObject(prefs.getString("reviewPlan", "{}") ?: "{}").optJSONArray("times")
+        } catch (e: Exception) {
+            null
+        }
+        var due = dayStart + cfg.reminderHour * 3600_000L
+        if (times != null) {
+            for (i in 0 until times.length()) {
+                val t = times.getLong(i)
+                if (t in dayStart until nextDay) { due = t; break }
+            }
+        }
+        if (now < due || now - due > 3 * 3600_000L) return
+        val r = UsageReader.read(ctx, dayStart, now)
+        val long = UsageReader.episodes(ctx, r, REVIEW_MIN_MINUTES).filter { s ->
+            s.start >= dayStart && r.ongoing?.let { it.pkg == s.pkg && it.end == s.end } != true
+        }
+        if (long.isEmpty()) return
+        prefs.edit().putString("reviewDay", today).putString("remindedDay", today).apply()
+        val n = long.size
+        notify(
+            id = 700,
+            channel = CH_REMIND,
+            title = "How did today go?",
+            text = "You had ${if (n == 1) "one long session" else "$n long sessions"} today. " +
+                "Tap the one that felt worst. It takes 10 seconds 🐾",
+            action = "review",
         )
     }
 
