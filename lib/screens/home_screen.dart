@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../main.dart';
 import '../models/log_entry.dart';
 import '../services/app_state.dart';
+import '../services/baseline.dart';
 import '../services/risk_model.dart';
 import '../services/screen_time.dart';
 import '../widgets/common.dart';
@@ -105,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             _SpeechBubble(
               text: _companionLine(s),
-              onTap: () => RootShell.goTo(context, 1),
+              onTap: () => RootShell.goTo(context, 2),
             ),
             const SizedBox(height: 8),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -130,7 +131,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
           ScreenTimeCard(state: s),
           const SizedBox(height: 14),
-          RiskCard(risk: s.risk),
+          if (s.baseline != null && s.usageGranted && s.todayUsage != null) ...[
+            BaselineCard(state: s),
+            const SizedBox(height: 14),
+          ],
+          RiskCard(
+            risk: s.risk,
+            hint: s.forestAvailable && s.features.screen == null
+                ? 'Turn on screen time to use the Random Forest'
+                : null,
+          ),
           const SectionTitle('Quick actions'),
           Row(children: [
             Expanded(
@@ -149,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _ActionButton(
                     icon: Icons.chat_bubble_outline,
                     label: 'Vent',
-                    onTap: () => RootShell.goTo(context, 1))),
+                    onTap: () => RootShell.goTo(context, 2))),
           ]),
           const SectionTitle('Logged today'),
           Row(children: [
@@ -176,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SectionTitle('Your latest weekly recap'),
             InkWell(
               borderRadius: BorderRadius.circular(20),
-              onTap: () => RootShell.goTo(context, 3),
+              onTap: () => RootShell.goTo(context, 4),
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -258,6 +268,8 @@ class ScreenTimeCard extends StatelessWidget {
       ('Social media', u.socialMinutes, limits['social'] ?? 0, Icons.people_alt_outlined),
       ('Videos', u.videoMinutes, limits['video'] ?? 0, Icons.smart_display_outlined),
       ('Games', u.gamesMinutes, limits['games'] ?? 0, Icons.sports_esports_outlined),
+      // Music and podcasts: shown, no limit, not counted for risk (A5).
+      if (u.audioMinutes >= 1) ('Audio', u.audioMinutes, 0, Icons.headphones_outlined),
     ];
     return Card(
       child: InkWell(
@@ -299,14 +311,18 @@ class ScreenTimeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    // E1 fix: one line always; shrinks rather than wraps.
                     SizedBox(
-                      width: 78,
-                      child: Text(
-                        limit == 0
-                            ? formatMinutes(mins)
-                            : '${formatMinutes(mins)}/${formatMinutes(limit)}',
-                        textAlign: TextAlign.end,
-                        style: t.textTheme.labelSmall,
+                      width: 96,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          usedOfLimit(mins, limit),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: t.textTheme.labelSmall,
+                        ),
                       ),
                     ),
                   ]),
@@ -349,9 +365,12 @@ class _ActionButton extends StatelessWidget {
 
 /// Risk indicator with gauge + top contributing factors (FR4, FR7).
 class RiskCard extends StatelessWidget {
-  const RiskCard({super.key, required this.risk});
+  const RiskCard({super.key, required this.risk, this.hint});
 
   final RiskResult risk;
+
+  /// Why a simpler model is active, e.g. screen time is off.
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -412,9 +431,13 @@ class RiskCard extends StatelessWidget {
                         ),
                       )),
                   const SizedBox(height: 4),
-                  Text(risk.modelName,
+                  Text('Model: ${risk.modelName}',
                       style: t.textTheme.labelSmall
                           ?.copyWith(color: t.colorScheme.outline)),
+                  if (hint != null)
+                    Text(hint!,
+                        style: t.textTheme.labelSmall
+                            ?.copyWith(color: t.colorScheme.outline)),
                 ],
               ),
             ),
@@ -509,5 +532,70 @@ class DraftsCard extends StatelessWidget {
     if (day == today) return 'Today, $time';
     if (today.difference(day).inDays == 1) return 'Yesterday, $time';
     return DateFormat('EEE, h:mm a').format(d);
+  }
+}
+
+/// Today against the user's own usual (C2): the biggest rise, if any, and
+/// suggested limits from their usual day to accept or skip.
+class BaselineCard extends StatelessWidget {
+  const BaselineCard({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final d = headlineDeviation(state.deviationsToday);
+    final screen = state.deviationsToday.where((x) => x.category == 'screen').firstOrNull;
+    final suggestions = state.limitSuggestions;
+    const names = {'total': 'Total', 'social': 'Social', 'video': 'Videos', 'games': 'Games'};
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(d == null ? Icons.check_circle_outline : Icons.trending_up,
+                color: d == null ? riskColor(RiskLevel.low) : riskColor(RiskLevel.medium)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                d != null
+                    ? '${baselineLabel(d.category)} +${d.percent!.round()}% vs ${d.usualPhrase}'
+                    : 'About ${screen?.usualPhrase ?? 'your usual day'} so far',
+                style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          if (d != null)
+            Text('${formatMinutes(d.today)} so far, usually ${formatMinutes(d.usual)} by now',
+                style: t.textTheme.bodySmall)
+          else if (screen != null)
+            Text('${formatMinutes(screen.today)} of screen time, usually '
+                '${formatMinutes(screen.usual)} by now', style: t.textTheme.bodySmall),
+          Text('Based on your last ${state.baseline!.days.length} saved days',
+              style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.outline)),
+          if (suggestions.isNotEmpty) ...[
+            const Divider(height: 20),
+            Text('Limits from your usual day (minus 10%)', style: t.textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Text(
+              suggestions.entries
+                  .map((e) => '${names[e.key] ?? e.key} ${formatMinutes(e.value)}'
+                      ' (now ${formatMinutes(state.nudges.limits[e.key] ?? 0)})')
+                  .join(' · '),
+              style: t.textTheme.bodySmall,
+            ),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(onPressed: state.dismissSuggestedLimits, child: const Text('Not now')),
+              FilledButton.tonal(
+                onPressed: () => state.acceptSuggestedLimits(suggestions),
+                child: const Text('Use these'),
+              ),
+            ]),
+          ],
+        ]),
+      ),
+    );
   }
 }

@@ -46,3 +46,7 @@ app.*.map.json
 
 # Built APKs (share via GitHub Releases instead)
 *.apk
+
+# Firebase project config (see docs/firebase_setup.md)
+android/app/google-services.json
+admin/firebase-config.js

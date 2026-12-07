@@ -24,7 +24,8 @@ android {
         applicationId = "my.upm.fyp.psu_second_brain"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Firebase Auth (cloud sync) needs Android 6.0+.
+        minSdk = 23
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -46,4 +47,11 @@ flutter {
 dependencies {
     implementation("androidx.core:core:1.12.0")
     implementation("androidx.work:work-runtime:2.9.1")
+}
+
+// Cloud sync: Firebase is set up only when the project's google-services.json
+// is present (see docs/firebase_setup.md). Without it the app builds and runs
+// on-device only.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

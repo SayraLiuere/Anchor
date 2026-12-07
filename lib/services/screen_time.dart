@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../models/schedule_block.dart';
+import 'usage_snapshots.dart';
+
 /// One app's foreground time in a period.
 class AppUsageInfo {
   AppUsageInfo(this.package, this.label, this.group, this.minutes, this.opens);
@@ -21,6 +24,7 @@ class UsageSummary {
         videoMinutes = (m['videoMinutes'] as num).toDouble(),
         gamesMinutes = (m['gamesMinutes'] as num).toDouble(),
         chatMinutes = (m['chatMinutes'] as num).toDouble(),
+        audioMinutes = (m['audioMinutes'] as num?)?.toDouble() ?? 0,
         unlocks = m['unlocks'] as int,
         opens = m['opens'] as int,
         lateNightMinutes = (m['lateNightMinutes'] as num).toDouble(),
@@ -40,6 +44,12 @@ class UsageSummary {
             .toList();
 
   final double totalMinutes, socialMinutes, videoMinutes, gamesMinutes, chatMinutes;
+
+  /// Music and podcasts (A5). Part of [totalMinutes], but not screen time.
+  final double audioMinutes;
+
+  /// Screen time used for risk and the total limit: everything but audio.
+  double get screenMinutes => totalMinutes - audioMinutes;
   final int unlocks, opens;
   final double lateNightMinutes, longestSessionMinutes;
   final String? longestSessionApp;
@@ -107,6 +117,8 @@ class NudgeSettings {
     this.reminderHour = 21,
     this.askAfterSession = true,
     this.draftMinutes = 15,
+    this.headsUp = true,
+    this.classNudge = true,
   }) : limits = limits ?? {'social': 60, 'games': 60, 'video': 90, 'total': 300};
 
   bool warningsEnabled;
@@ -121,6 +133,12 @@ class NudgeSettings {
   /// Minimum length for a session to become a draft episode.
   int draftMinutes;
 
+  /// Heads-up 10-25 min before a usually heavy hour (D1).
+  bool headsUp;
+
+  /// Silent nudge when scrolling during class, study or work (D2).
+  bool classNudge;
+
   Map<String, dynamic> toJson() => {
         'warningsEnabled': warningsEnabled,
         'limits': limits,
@@ -129,6 +147,8 @@ class NudgeSettings {
         'reminderHour': reminderHour,
         'askAfterSession': askAfterSession,
         'draftMinutes': draftMinutes,
+        'headsUp': headsUp,
+        'classNudge': classNudge,
       };
 
   factory NudgeSettings.fromJson(Map<String, dynamic> j) => NudgeSettings(
@@ -140,6 +160,8 @@ class NudgeSettings {
         reminderHour: j['reminderHour'] as int? ?? 21,
         askAfterSession: j['askAfterSession'] as bool? ?? true,
         draftMinutes: j['draftMinutes'] as int? ?? 15,
+        headsUp: j['headsUp'] as bool? ?? true,
+        classNudge: j['classNudge'] as bool? ?? true,
       );
 }
 
@@ -176,13 +198,46 @@ class ScreenTimeService {
   Future<void> requestNotificationPermission() =>
       _call('requestNotificationPermission');
 
-  Future<UsageSummary?> today() async {
+  Future<UsageSummary?> today() {
     final now = DateTime.now();
+    return usage(DateTime(now.year, now.month, now.day), now);
+  }
+
+  /// Yesterday, midnight to midnight: for comparing with Digital Wellbeing (A4).
+  Future<UsageSummary?> yesterday() {
+    final now = DateTime.now();
+    return usage(DateTime(now.year, now.month, now.day - 1),
+        DateTime(now.year, now.month, now.day));
+  }
+
+  /// Foreground use between [start] and [end], with per-app minutes.
+  Future<UsageSummary?> usage(DateTime start, DateTime end) async {
     final m = await _call<Map>('getUsage', {
-      'start': DateTime(now.year, now.month, now.day).millisecondsSinceEpoch,
-      'end': now.millisecondsSinceEpoch,
+      'start': start.millisecondsSinceEpoch,
+      'end': end.millisecondsSinceEpoch,
     });
-    return m == null ? null : UsageSummary.fromMap(m);
+    return m == null
+        ? null
+        : UsageSummary.fromMap({...m, 'dayStart': start.millisecondsSinceEpoch});
+  }
+
+  /// Raw sessions (group and times only) and unlock times between [start] and
+  /// [end], for daily and hourly snapshots. Null when unavailable.
+  Future<({List<RawSession> sessions, List<DateTime> unlocks})?> sessions(
+      DateTime start, DateTime end) async {
+    final m = await _call<Map>('getSessions', {
+      'start': start.millisecondsSinceEpoch,
+      'end': end.millisecondsSinceEpoch,
+    });
+    if (m == null) return null;
+    return (
+      sessions: (m['sessions'] as List)
+          .map((s) => RawSession.fromMap(s as Map))
+          .toList(),
+      unlocks: (m['unlocks'] as List)
+          .map((t) => DateTime.fromMillisecondsSinceEpoch(t as int))
+          .toList(),
+    );
   }
 
   /// Long social/video/game sessions between [start] and [end].
@@ -205,6 +260,38 @@ class ScreenTimeService {
   Future<void> pushSettings(NudgeSettings s) =>
       _call('setConfig', {'json': jsonEncode({...s.toJson(), 'petName': 'Mira'})});
 
+  /// Gives the background worker the schedule for D1/D2 (C1): times, types,
+  /// weekdays, folders, quiet flags and skipped dates. Titles stay in the app.
+  Future<void> pushSchedule(List<ScheduleBlock> blocks) => _call('setSchedule', {
+        'json': jsonEncode([
+          for (final b in blocks) Map.of(b.toJson())..remove('title'),
+        ]),
+      });
+
+  /// Pauses the worker's limit warnings until [until] (C3 gentle evening);
+  /// null lifts the pause.
+  Future<void> pauseLimitWarningsUntil(DateTime? until) =>
+      _call('pauseLimitWarnings', {'until': until?.millisecondsSinceEpoch ?? 0});
+
+  /// Class, study and work ranges for the worker (D2).
+  Future<void> pushFocusPlan(Map<String, dynamic> plan) =>
+      _call('setFocusPlan', {'json': jsonEncode(plan)});
+
+  /// Answers given from notifications while the app was closed (D2).
+  Future<List<Map<String, dynamic>>> takePending() async {
+    final s = await _call<String>('takePending');
+    if (s == null || s.isEmpty) return const [];
+    return [for (final e in jsonDecode(s) as List) Map<String, dynamic>.from(e as Map)];
+  }
+
+  /// Upcoming risky slot starts and quiet ranges for the worker (D1).
+  Future<void> pushHeadsUpPlan(Map<String, dynamic> plan) =>
+      _call('setHeadsUpPlan', {'json': jsonEncode(plan)});
+
+  /// When to send the evening review on the coming days (D5), epoch ms.
+  Future<void> pushReviewPlan(List<int> times) =>
+      _call('setReviewPlan', {'json': jsonEncode({'times': times})});
+
   Future<void> markLogged(DateTime day) =>
       _call('markLogged', {'day': DateFormat('yyyy-MM-dd').format(day)});
 
@@ -215,10 +302,20 @@ class ScreenTimeService {
 
   /// Runs the background check once right now instead of waiting ~15 min.
   Future<void> checkNow() => _call('checkNow');
+
+  /// Installed version, e.g. "1.0.0+1"; "unknown" off Android.
+  Future<String> appVersion() async => await _call<String>('appVersion') ?? 'unknown';
 }
 
 String formatMinutes(num minutes) {
   final m = minutes.round();
   if (m < 60) return '${m}m';
   return '${m ~/ 60}h ${m % 60}m';
+}
+
+/// Time used against a limit, e.g. "1h 27m / 1h" (E1 label fix): spaces
+/// around the slash and whole hours without "0m", so it stays short.
+String usedOfLimit(num used, int limit) {
+  String short(int m) => m >= 60 && m % 60 == 0 ? '${m ~/ 60}h' : formatMinutes(m);
+  return limit <= 0 ? formatMinutes(used) : '${formatMinutes(used)} / ${short(limit)}';
 }

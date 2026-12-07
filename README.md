@@ -5,16 +5,15 @@ Working thesis title: *AI-Based Health-Oriented Application for Predictive Inter
 
 Anchor helps university students notice **when and why** they overuse their phone. It combines opt-in screen-time data, quick self-reports and a personal schedule; predicts risk with a Random Forest; and lets a companion, **Mira**, give short, non-clinical support and timely nudges. Everything is stored on the phone.
 
-> **Status (22 Nov 2026):** the core features are built and being tested on a real phone. They live on **feature branches**, not on `main` yet. They will be merged into `main` once testing is finished (around week 10).
+> **Status (7 Dec 2026):** every planned feature is built, tested on a real phone (E1) and merged into `main`.
 
 ## Where the code is
 
-**Want the latest version? Use the branch `d2-calendar-nudge`.** The branches are stacked: each one builds on the one before, so `d2-calendar-nudge` contains every feature below. `main` is still the October baseline.
+**`main` has the latest version.** Each feature was built on its own branch, stacked on the one before, and tested on a phone before it was pushed. The branches stay on GitHub as a record of how the app was built:
 
 ```
 git clone https://github.com/SayraLiuere/Anchor
 cd Anchor
-git checkout d2-calendar-nudge
 ```
 
 | Branch | Adds | Thesis |
@@ -35,16 +34,16 @@ git checkout d2-calendar-nudge
 | `c3-context-notes` | Notes from chat (e.g. a tough class, a gentle evening) added to the schedule after confirmation; health notes private | FR18, 3.5.7 |
 | `d1-time-risk-grid` | Personal weekday × hour risk map; heads-up nudge ~10 min before usual heavy hours | FR12–13, 3.5.4–3.5.5 |
 | `d2-calendar-nudge` | Silent nudge when scrolling during class, with buttons that work without opening the app | 3.5.11 |
+| `db1-cloud-sync` | Optional cloud sync to Firestore with participant codes, consent and privacy rules | 3.8 |
+| `d3-one-tap-answers` | "I'll stop here" / "Keep going" on limit and long-session alerts; 30-min follow-up | FR27, 3.5.11 |
+| `d4-if-then-plans` | If-then plans that Mira brings up when the trigger or time comes | FR20–21, 3.5.9 |
+| `d5-evening-review` | Evening review of the day's long sessions; trigger suggestions and agreement rate | FR28–29 |
+| `admin-dashboard` | Read-only researcher dashboard (`admin/`): study overview, per-participant charts, CSV export | 3.8 |
+| `e1-end-to-end` | Full phone test checklist ([`docs/evaluation/e1_end_to_end.md`](docs/evaluation/e1_end_to_end.md)) and the limit-label fix | 5.4 |
 
 Branches are listed in build order. `e2-export-v2` was done early so trial data is exported in its final format from the start. `feature/auto-draft-episodes` is an older branch already merged into `main`.
 
-Each commit message explains what was built, how it was checked, and anything that differs from the plan. The full build plan is in [`docs/IMPLEMENTATION_SPEC.md`](docs/IMPLEMENTATION_SPEC.md) (on the feature branches).
-
-### Still to do
-
-- **D3** one-tap answers ("I'll stop here" / "Keep going") on the remaining alerts
-- **D4** if-then plans and **D5** evening review with AI trigger suggestions (if time allows)
-- **E1** full test on a real phone, then merge everything into `main`
+Each commit message explains what was built, how it was checked, and anything that differs from the plan. The full build plan is in [`docs/IMPLEMENTATION_SPEC.md`](docs/IMPLEMENTATION_SPEC.md). Cloud sync and the dashboard are set up with [`docs/firebase_setup.md`](docs/firebase_setup.md).
 
 ## Run
 

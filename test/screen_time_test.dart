@@ -37,6 +37,12 @@ void main() {
 
   draftTests();
 
+  test('used-of-limit label stays short (E1 label fix)', () {
+    expect(usedOfLimit(87, 60), '1h 27m / 1h');
+    expect(usedOfLimit(45.4, 90), '45m / 1h 30m');
+    expect(usedOfLimit(30, 0), '30m');
+  });
+
   test('nudge settings round-trip', () {
     final n = NudgeSettings(sessionMinutes: 45)..limits['social'] = 30;
     final back = NudgeSettings.fromJson(n.toJson());

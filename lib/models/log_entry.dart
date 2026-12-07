@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'timestamps.dart';
+
+export 'timestamps.dart';
+
 /// Trigger categories from Table 4.3 of the thesis, plus "urge" which backs
 /// the notification/urge indicator in Table 3.1.
 enum Trigger {
@@ -34,7 +38,12 @@ class LogEntry {
     this.synthetic = false,
     this.appPackage,
     this.appLabel,
+    this.appGroup,
     this.draftId,
+    this.blockId,
+    this.blockType,
+    this.source,
+    this.nudgeId,
   });
 
   final String id;
@@ -60,15 +69,35 @@ class LogEntry {
   /// Set when the episode came from an auto-detected session (draft).
   final String? appPackage;
   final String? appLabel;
+
+  /// App group of a drafted episode (social, video, games, ...), so the AI
+  /// can be told "a video app" instead of the app's name (B2).
+  final String? appGroup;
   final String? draftId;
 
+  /// Schedule block running when the log was made (C1): its id and type
+  /// (`class`, `study`, ..., or `folder` for free time inside a folder).
+  final String? blockId;
+  final String? blockType;
+
+  /// `nudge` when saved from a notification button (D2) rather than the log
+  /// sheet, `review` from the evening review (D5); such entries carry
+  /// default mood, stress and urge, so they are left out of those averages.
+  final String? source;
+  final String? nudgeId;
+
   bool get autoDetected => draftId != null;
+
+  /// False for answers given without the rating sliders: tapped on a
+  /// notification (D2, D3) or in the evening review (D5). Their mood, stress
+  /// and urge are defaults and are left out of averages and the AI context.
+  bool get rated => nudgeId == null && source != 'nudge' && source != 'review';
 
   bool get isLateNight => timestamp.hour >= 23 || timestamp.hour < 5;
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'timestamp': timestamp.toIso8601String(),
+        'timestamp': toOffsetIso(timestamp),
         'kind': kind.name,
         'mood_rating': mood,
         'perceived_stress': stress,
@@ -80,12 +109,17 @@ class LogEntry {
         'synthetic': synthetic,
         if (appPackage != null) 'app_package': appPackage,
         if (appLabel != null) 'app_label': appLabel,
+        if (appGroup != null) 'app_group': appGroup,
+        if (blockId != null) 'block_id': blockId,
+        if (blockType != null) 'block_type': blockType,
+        if (source != null) 'source': source,
+        if (nudgeId != null) 'nudge_id': nudgeId,
         if (draftId != null) 'draft_id': draftId,
       };
 
   factory LogEntry.fromJson(Map<String, dynamic> j) => LogEntry(
         id: j['id'] as String,
-        timestamp: DateTime.parse(j['timestamp'] as String),
+        timestamp: parseTimestamp(j['timestamp'] as String),
         kind: EntryKind.values.byName(j['kind'] as String),
         mood: j['mood_rating'] as int,
         stress: j['perceived_stress'] as int,
@@ -99,6 +133,11 @@ class LogEntry {
         synthetic: j['synthetic'] as bool? ?? false,
         appPackage: j['app_package'] as String?,
         appLabel: j['app_label'] as String?,
+        appGroup: j['app_group'] as String?,
+        blockId: j['block_id'] as String?,
+        blockType: j['block_type'] as String?,
+        source: j['source'] as String?,
+        nudgeId: j['nudge_id'] as String?,
         draftId: j['draft_id'] as String?,
       );
 }
@@ -112,11 +151,11 @@ class ChatMessage {
   final DateTime at;
 
   Map<String, dynamic> toJson() =>
-      {'fromUser': fromUser, 'text': text, 'at': at.toIso8601String()};
+      {'fromUser': fromUser, 'text': text, 'at': toOffsetIso(at)};
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         fromUser: j['fromUser'] as bool,
         text: j['text'] as String,
-        at: DateTime.parse(j['at'] as String),
+        at: parseTimestamp(j['at'] as String),
       );
 }

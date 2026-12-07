@@ -51,6 +51,11 @@ class MainActivity : FlutterActivity() {
                         UsageReader.episodes(this, r, min).map { UsageReader.episodeMap(this, it, r.ongoing) }
                     }
                 }
+                "getSessions" -> {
+                    val start = (call.argument<Number>("start"))!!.toLong()
+                    val end = (call.argument<Number>("end"))!!.toLong()
+                    background(result) { UsageReader.sessionsMap(this, UsageReader.read(this, start, end)) }
+                }
                 "getDailyUsage" -> {
                     val days = call.argument<Int>("days") ?: 7
                     background(result) {
@@ -74,6 +79,37 @@ class MainActivity : FlutterActivity() {
                     MiraConfig.save(this, call.argument<String>("json") ?: "{}")
                     result.success(null)
                 }
+                "setSchedule" -> {
+                    // Schedule blocks for the worker (C1; read by D1/D2). No titles.
+                    MiraConfig.prefs(this).edit()
+                        .putString("schedule", call.argument<String>("json") ?: "[]").apply()
+                    result.success(null)
+                }
+                "setFocusPlan" -> {
+                    // D2: class, study and work ranges for the next week, epoch ms.
+                    MiraConfig.prefs(this).edit()
+                        .putString("focusPlan", call.argument<String>("json") ?: "{}").apply()
+                    result.success(null)
+                }
+                "takePending" -> result.success(PendingQueue.take(this))
+                "setHeadsUpPlan" -> {
+                    // D1: flagged slot starts and quiet ranges, epoch ms.
+                    MiraConfig.prefs(this).edit()
+                        .putString("headsUpPlan", call.argument<String>("json") ?: "{}").apply()
+                    result.success(null)
+                }
+                "setReviewPlan" -> {
+                    // D5: when each day's last block ends, epoch ms.
+                    MiraConfig.prefs(this).edit()
+                        .putString("reviewPlan", call.argument<String>("json") ?: "{}").apply()
+                    result.success(null)
+                }
+                "pauseLimitWarnings" -> {
+                    // C3 gentle evening: 0 lifts the pause.
+                    val until = call.argument<Number>("until")?.toLong() ?: 0L
+                    MiraConfig.prefs(this).edit().putLong("pauseLimitWarningsUntil", until).apply()
+                    result.success(null)
+                }
                 "markLogged" -> {
                     MiraConfig.prefs(this).edit()
                         .putString("lastLogDay", call.argument<String>("day")).apply()
@@ -87,6 +123,13 @@ class MainActivity : FlutterActivity() {
                         "log",
                     )
                     result.success(null)
+                }
+                "appVersion" -> {
+                    // e.g. "1.0.0+1" (versionName+versionCode), for the export (E2).
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+                        else @Suppress("DEPRECATION") info.versionCode.toLong()
+                    result.success("${info.versionName}+$code")
                 }
                 "checkNow" -> {
                     // One immediate run of the same background check.

@@ -46,22 +46,27 @@ class ScreenTimeFeatures {
         'app_opens_per_day': appOpens,
       };
 
+  /// [days] is the 7-day window: stored snapshot rows for complete days (A2,
+  /// `weekFromSnapshots`) plus today's live read, oldest first.
+  ///
+  /// Screen time here leaves out music and podcasts (A5); late-night minutes
+  /// already exclude them, so the ratio compares like with like.
   static ScreenTimeFeatures? fromDaily(List<UsageSummary> days) {
     if (days.isEmpty) return null;
     double avg(double Function(UsageSummary) f) =>
         days.map(f).reduce((a, b) => a + b) / days.length;
-    final total = days.fold(0.0, (a, d) => a + d.totalMinutes);
+    final total = days.fold(0.0, (a, d) => a + d.screenMinutes);
     final late = days.fold(0.0, (a, d) => a + d.lateNightMinutes);
     return ScreenTimeFeatures(
       days: days.length,
-      screenHours: avg((d) => d.totalMinutes) / 60,
+      screenHours: avg((d) => d.screenMinutes) / 60,
       socialHours: avg((d) => d.socialMinutes) / 60,
       gamingHours: avg((d) => d.gamesMinutes) / 60,
       videoHours: avg((d) => d.videoMinutes) / 60,
       appOpens: avg((d) => d.opens.toDouble()),
       unlocks: avg((d) => d.unlocks.toDouble()),
       lateNightRatio: total == 0 ? 0 : late / total,
-      dailyScreenHours: days.map((d) => d.totalMinutes / 60).toList(),
+      dailyScreenHours: days.map((d) => d.screenMinutes / 60).toList(),
     );
   }
 
@@ -162,6 +167,9 @@ class BehaviourFeatures {
         .subtract(Duration(days: windowDays - 1));
     final recent = logs.where((l) => !l.timestamp.isBefore(startDay)).toList();
     final episodes = recent.where((l) => l.kind == EntryKind.episode).toList();
+    // Answers tapped on a notification (D2, D3) or given in the evening
+    // review (D5) carry no real mood or stress.
+    final rated = recent.where((l) => l.rated);
 
     double mean(Iterable<num> xs) =>
         xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
@@ -187,9 +195,10 @@ class BehaviourFeatures {
       episodeCount: episodes.length,
       episodesPerDay: episodes.length / windowDays,
       lateNightRatio: ratio(episodes.where((e) => e.isLateNight).length),
-      meanCraving: mean(recent.map((e) => e.craving)),
-      meanStress: mean(recent.map((e) => e.stress)),
-      meanMood: mean(recent.map((e) => e.mood)),
+      // Self-reported only: entries saved from a notification (D2) have defaults.
+      meanCraving: mean(rated.map((e) => e.craving)),
+      meanStress: mean(rated.map((e) => e.stress)),
+      meanMood: mean(rated.map((e) => e.mood)),
       urgeShare:
           ratio(episodes.where((e) => e.triggers.contains(Trigger.urge)).length),
       resistRate: ratio(episodes.where((e) => e.resisted).length),
