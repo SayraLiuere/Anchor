@@ -82,11 +82,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => openLogSheet(context, EntryKind.episode),
-        icon: const Icon(Icons.add),
-        label: const Text('Log episode'),
-      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
         children: [
@@ -106,7 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             _SpeechBubble(
               text: _companionLine(s),
-              onTap: () => RootShell.goTo(context, 2),
+              onTap: () => RootShell.goTo(context, RootShell.tabMira),
             ),
             const SizedBox(height: 8),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -159,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _ActionButton(
                     icon: Icons.chat_bubble_outline,
                     label: 'Vent',
-                    onTap: () => RootShell.goTo(context, 2))),
+                    onTap: () => RootShell.goTo(context, RootShell.tabMira))),
           ]),
           const SectionTitle('Logged today'),
           Row(children: [
@@ -186,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SectionTitle('Your latest weekly recap'),
             InkWell(
               borderRadius: BorderRadius.circular(20),
-              onTap: () => RootShell.goTo(context, 4),
+              onTap: () => RootShell.goTo(context, RootShell.tabInsights),
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),

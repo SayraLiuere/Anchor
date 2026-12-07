@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../services/risk_model.dart';
+import '../theme/anchor_theme.dart';
 
 export 'mira_pet.dart';
 
 Color riskColor(RiskLevel l) => switch (l) {
-      RiskLevel.low => const Color(0xFF2EAD7A),
-      RiskLevel.medium => const Color(0xFFF2A33A),
-      RiskLevel.high => const Color(0xFFE5566B),
+      RiskLevel.low => Sea.low,
+      RiskLevel.medium => Sea.medium,
+      RiskLevel.high => Sea.high,
     };
 
 /// 1–5 scale picker with emoji anchors.
@@ -83,17 +84,8 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
-      child: Row(children: [
-        Expanded(
-          child: Text(text,
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
-        ),
-        if (trailing != null) trailing!,
-      ]),
+      padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+      child: SectionLabel(text, trailing: trailing),
     );
   }
 }
@@ -114,12 +106,11 @@ class StatTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 20, color: t.colorScheme.primary),
+            Icon(icon, size: 20, color: AnchorColors.of(context).label),
             const SizedBox(height: 8),
             Text(value,
-                style: t.textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w700)),
-            Text(label, style: t.textTheme.bodySmall),
+                style: t.textTheme.headlineSmall),
+            Text(label, style: t.textTheme.bodySmall?.copyWith(color: AnchorColors.of(context).muted)),
           ],
         ),
       ),

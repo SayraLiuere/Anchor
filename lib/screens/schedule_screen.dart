@@ -45,11 +45,6 @@ class ScheduleScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Schedule')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => openBlockSheet(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Add block'),
-      ),
       body: s.blocks.isEmpty && s.notesOn(now).isEmpty
           ? const _EmptySchedule()
           : ListView(
