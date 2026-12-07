@@ -15,6 +15,7 @@ import 'screens/schedule_screen.dart';
 import 'services/app_state.dart';
 import 'services/firestore_store.dart';
 import 'theme/anchor_theme.dart';
+import 'widgets/launch_view.dart';
 import 'widgets/pill_menu.dart';
 
 Future<void> main() async {
@@ -50,7 +51,7 @@ class MiraApp extends StatelessWidget {
       home: Consumer<AppState>(
         builder: (context, s, _) {
           if (s.loading) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            return const LaunchView();
           }
           return s.onboarded ? const RootShell() : const OnboardingScreen();
         },
