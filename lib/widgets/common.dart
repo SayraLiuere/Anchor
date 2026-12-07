@@ -143,6 +143,32 @@ class TileGrid extends StatelessWidget {
   }
 }
 
+/// The design's round 44 px button for Settings and Back.
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = AnchorColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(44, 44),
+        backgroundColor: dark ? const Color(0x4D1A6676) : x.card,
+        foregroundColor: dark ? Sea.sand : Sea.reef,
+        side: BorderSide(color: dark ? const Color(0x408CC7D1) : x.cardBorder),
+      ),
+    );
+  }
+}
+
 /// Icon and name for the app groups used by screen time and drafts.
 IconData groupIcon(String g) => switch (g) {
       'social' => Icons.people_alt_outlined,
