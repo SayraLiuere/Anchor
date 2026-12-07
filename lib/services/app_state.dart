@@ -12,6 +12,9 @@ import 'chat_context.dart';
 import 'companion_ai.dart';
 import 'export.dart';
 import 'focus.dart';
+import 'cloud_sync.dart';
+import 'firestore_store.dart' show CloudError;
+import 'dart:async' show TimeoutException, Timer, unawaited;
 import '../models/nudge_event.dart';
 import 'memory.dart';
 import '../models/fact.dart';
@@ -47,7 +50,8 @@ class AppState extends ChangeNotifier {
   /// v6 (B4): adds facts.
   /// v7 (C3): adds context_notes.
   /// v8 (D2): adds nudge_events; logs can have source and nudge_id.
-  static const schemaVersion = 8;
+  /// v9 (cloud sync): adds cloud and risk_daily.
+  static const schemaVersion = 9;
 
   /// True when the bundled Random Forest loaded (used with screen time on).
   bool get forestAvailable => riskEngine.forest != null;
@@ -127,6 +131,19 @@ class AppState extends ChangeNotifier {
             .toList();
         final dismissedAt = j['limit_suggestion_dismissed_at'] as String?;
         limitSuggestionDismissedAt = dismissedAt == null ? null : parseTimestamp(dismissedAt);
+        riskDaily = (j['risk_daily'] as List? ?? [])
+            .map((e) => RiskDay.fromJson(e as Map<String, dynamic>))
+            .toList();
+        final cloudJ = j['cloud'] as Map<String, dynamic>?;
+        if (cloudJ != null) {
+          cloudCode = cloudJ['code'] as String?;
+          cloudUid = cloudJ['uid'] as String?;
+          final c = cloudJ['consent_at'] as String?;
+          cloudConsentAt = c == null ? null : parseTimestamp(c);
+          final l = cloudJ['last_sync_at'] as String?;
+          cloudLastSync = l == null ? null : parseTimestamp(l);
+          cloudSynced = Map<String, String>.from(cloudJ['synced'] as Map? ?? {});
+        }
         nudgeEvents = (j['nudge_events'] as List? ?? [])
             .map((e) => NudgeEvent.fromJson(e as Map<String, dynamic>))
             .toList();
@@ -211,6 +228,8 @@ class AppState extends ChangeNotifier {
     }
     _recompute();
     notifyListeners();
+    _recordRiskDay();
+    cloudSyncNow();
   }
 
   bool _backfilling = false;
@@ -327,6 +346,15 @@ class AppState extends ChangeNotifier {
       'facts': facts.map((f) => f.toJson()).toList(),
       'context_notes': notes.map((n) => n.toJson()).toList(),
       'nudge_events': nudgeEvents.map((n) => n.toJson()).toList(),
+      'risk_daily': riskDaily.map((r) => r.toJson()).toList(),
+      if (cloudCode != null)
+        'cloud': {
+          'code': cloudCode,
+          'uid': cloudUid,
+          if (cloudConsentAt != null) 'consent_at': toOffsetIso(cloudConsentAt!),
+          if (cloudLastSync != null) 'last_sync_at': toOffsetIso(cloudLastSync!),
+          'synced': cloudSynced,
+        },
       if (limitSuggestionDismissedAt != null)
         'limit_suggestion_dismissed_at': toOffsetIso(limitSuggestionDismissedAt!),
     }), flush: true);
@@ -337,6 +365,7 @@ class AppState extends ChangeNotifier {
     _recompute();
     notifyListeners();
     _save();
+    _scheduleCloudSync();
   }
 
   String? takePendingAction() {
@@ -753,6 +782,187 @@ class AppState extends ChangeNotifier {
     screen.pushFocusPlan(focusPlanJson(focusRanges(schedule, now)));
   }
 
+  // ---------- Cloud database (Firestore) ----------
+
+  /// The cloud store; null when this build has no Firebase project.
+  CloudStore? cloud;
+  bool get cloudAvailable => cloud != null;
+
+  /// Signed-in participant code and account; null when not signed in.
+  String? cloudCode;
+  String? cloudUid;
+
+  /// When this phone's participant agreed to uploading; nothing syncs before.
+  DateTime? cloudConsentAt;
+  DateTime? cloudLastSync;
+
+  /// "collection/id" -> fingerprint of what the cloud holds.
+  Map<String, String> cloudSynced = {};
+  bool cloudBusy = false;
+  String? cloudError;
+
+  bool get cloudSignedIn => cloudUid != null;
+  bool get cloudSyncing => cloudSignedIn && cloudConsentAt != null;
+
+  /// One risk result per day, for history and the admin dashboard.
+  List<RiskDay> riskDaily = [];
+
+  void _recordRiskDay() {
+    if (!features.hasData) return;
+    final now = DateTime.now();
+    final today = dateKey(now);
+    riskDaily = [
+      ...riskDaily.where((r) => r.date != today),
+      RiskDay(
+        date: today,
+        level: risk.level.label,
+        score: risk.score,
+        model: risk.modelName,
+        reasons: risk.reasons,
+        computedAt: now,
+      ),
+    ];
+    _save();
+  }
+
+  CloudData _cloudData() => CloudData(
+        preferences: nudges,
+        limitSuggestionDismissedAt: limitSuggestionDismissedAt,
+        daily: usageDaily,
+        hourly: usageHourly,
+        logs: logs,
+        blocks: blocks,
+        facts: facts,
+        notes: notes,
+        nudges: nudgeEvents,
+        risk: riskDaily,
+        recapText: weeklySummary,
+        recapAt: weeklySummaryAt,
+      );
+
+  /// Signs in with the participant code and PIN, then brings down anything
+  /// the cloud has that this phone lacks (a new phone gets its history
+  /// back). Nothing is uploaded until [cloudConsent]. Returns an error
+  /// message, or null on success.
+  Future<String?> cloudSignIn(String code, String pin) async {
+    final store = cloud;
+    if (store == null) return 'Cloud sync is not set up in this build.';
+    if (!validCode(code)) return 'A code is 2 to 12 letters or digits, like P07.';
+    cloudBusy = true;
+    cloudError = null;
+    notifyListeners();
+    try {
+      final uid = await store.signIn(code, pin);
+      final restored = await CloudSync(store).pull(uid);
+      final phone = _cloudData();
+      final fresh = logs.where((l) => !l.synthetic).isEmpty && usageDaily.isEmpty;
+      final m = mergeRestore(phone, restored.data);
+      usageDaily = m.daily;
+      usageHourly = m.hourly;
+      logs = m.logs;
+      blocks = m.blocks;
+      facts = m.facts;
+      notes = m.notes;
+      nudgeEvents = m.nudges;
+      riskDaily = m.risk;
+      weeklySummary = m.recapText;
+      weeklySummaryAt = m.recapAt;
+      if (fresh && restored.preferences != null) {
+        nudges = restored.preferences!;
+        limitSuggestionDismissedAt = restored.dismissedAt ?? limitSuggestionDismissedAt;
+        screen.pushSettings(nudges);
+      }
+      cloudSynced = fingerprintsAfterRestore(_cloudData(), restored.data);
+      cloudCode = code.trim().toUpperCase();
+      cloudUid = uid;
+      cloudConsentAt = null;
+      screen.pushSchedule(blocks);
+      _pushHeadsUpPlan();
+      _recompute();
+      await _save();
+      return null;
+    } on CloudError catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not sign in: $e';
+    } finally {
+      cloudBusy = false;
+      notifyListeners();
+    }
+  }
+
+  /// The participant agreed on the consent screen: start syncing.
+  Future<void> cloudConsent() async {
+    cloudConsentAt = DateTime.now();
+    await _save();
+    notifyListeners();
+    await cloudSyncNow();
+  }
+
+  /// Uploads what changed (no-op unless signed in and consented). Errors are
+  /// kept for Settings; the phone copy is never affected.
+  Future<void> cloudSyncNow() async {
+    final store = cloud;
+    if (store == null || !cloudSyncing || cloudBusy) return;
+    cloudBusy = true;
+    notifyListeners();
+    try {
+      final now = DateTime.now();
+      final data = _cloudData();
+      final r = await CloudSync(store).push(
+        uid: cloudUid!,
+        user: userDoc(
+          code: cloudCode!,
+          consentAt: cloudConsentAt!,
+          appVersion: await screen.appVersion(),
+          dataSchema: schemaVersion,
+          data: data,
+          now: now,
+        ),
+        data: data,
+        synced: cloudSynced,
+      ).timeout(const Duration(minutes: 1)); // offline: Firestore keeps the writes queued
+      cloudSynced = r.fingerprints;
+      cloudLastSync = now;
+      cloudError = null;
+      await _save();
+    } catch (e) {
+      cloudError = e is CloudError
+          ? e.message
+          : e is TimeoutException
+              ? 'Waiting for internet. Changes will upload when you are online.'
+              : 'Last sync failed: $e';
+    } finally {
+      cloudBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Timer? _syncTimer;
+
+  /// Uploads a little after changes settle, so typing a log is one upload.
+  void _scheduleCloudSync() {
+    if (!cloudSyncing) return;
+    _syncTimer?.cancel();
+    _syncTimer = Timer(const Duration(seconds: 10), () => unawaited(cloudSyncNow()));
+  }
+
+  /// Stops syncing. Data on the phone stays; data in the cloud stays until
+  /// the researcher deletes it on request.
+  Future<void> cloudSignOut() async {
+    _syncTimer?.cancel();
+    try {
+      await cloud?.signOut();
+    } catch (_) {}
+    cloudCode = null;
+    cloudUid = null;
+    cloudConsentAt = null;
+    cloudSynced = {};
+    cloudError = null;
+    await _save();
+    notifyListeners();
+  }
+
   // ---------- Calendar-aware nudge (D2) ----------
 
   /// Nudges shown and how they were answered. Stored as `nudge_events`
@@ -795,6 +1005,7 @@ class AppState extends ChangeNotifier {
     pendingFacts.clear();
     notes.clear();
     pendingNotes.clear();
+    riskDaily.clear();
     _changed();
   }
 

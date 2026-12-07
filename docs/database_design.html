@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anchor Database Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical design document a supervisor reads and a developer builds from
+   IDEA a journal article: one reading column, wide figures that break out, decisions stated first
+   PICTURE where each kind of data lives: phone, cloud, admin, proxy, with the sync path drawn
+   COLOUR white ground, ink, ultramarine for the cloud path, cool grey rules; night ground #0d0e18
+   TYPE Spectral 500 for headings + Inter for text and tables
+   LAYOUT laptop: title and decision over a full-width diagram, then sections; phone: one column, tall diagram */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#e8e9f3);--soft:light-dark(#5b5f6b,#a3a8bd);--rule:light-dark(#dfe1e6,#262a3f);--acc:light-dark(#1d2bd8,#8f9bff);--tint:light-dark(#eef0ff,#161a36);--warm:light-dark(#fff3e6,#2a2014);--warmink:light-dark(#8a4b00,#f2b46b);--code:light-dark(#f6f7f9,#14172a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+.col{max-width:720px}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:500;letter-spacing:-.02em;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px);margin:44px 0 14px}
+h2{font-size:clamp(25px,3vw,31px);margin:56px 0 12px;padding-top:20px;border-top:1px solid var(--rule)}
+h3{font-size:20px;margin:30px 0 8px}
+p{margin:0 0 14px}
+.lede{font-size:19px;line-height:1.5;max-width:760px}
+.meta{color:var(--soft);font-size:14px;margin:0 0 24px}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:nowrap;overflow-x:auto;padding:12px 0;border-block:1px solid var(--rule);margin:26px 0 8px;font-size:14px;background:var(--bg)}
+nav a{color:var(--soft);text-decoration:none;white-space:nowrap;flex:none}
+nav a:hover,nav a:focus-visible{color:var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+a{color:var(--acc)}
+figure{margin:26px 0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px;max-width:720px}
+.diag{width:100%;height:auto;display:block;color:var(--ink)}
+.diag [fill="#1d2bd8"]{fill:var(--acc)}
+.diag [stroke="#1d2bd8"]{stroke:var(--acc)}
+.tall{display:none}
+@media(max-width:640px){.wide{display:none}.tall{display:block;max-width:420px}}
+.decisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px;margin:10px 0}
+.decisions div{padding:12px 0;border-bottom:1px solid var(--rule)}
+.decisions b{display:block;font-weight:600}
+.decisions span{color:var(--soft);font-size:15px}
+.tree{font:14px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);border:1px solid var(--rule);border-radius:8px;padding:16px 18px;overflow-x:auto;white-space:pre}
+.tree i{font-style:normal;color:var(--soft)}
+.tree b{color:var(--acc);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:6px 0 18px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;font-size:13.5px;color:var(--soft)}
+td:first-child{white-space:nowrap}
+td code,p code,li code{font:13.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+td:first-child code{background:none;padding:0;color:var(--acc);font-weight:600}
+.t{color:var(--soft);white-space:nowrap}
+.callout{background:var(--warm);color:var(--warmink);border-radius:8px;padding:14px 16px;margin:14px 0;font-size:15px}
+.callout b{color:var(--ink)}
+pre{background:var(--code);border:1px solid var(--rule);border-radius:8px;padding:16px;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;margin:0}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px;gap:12px;flex-wrap:wrap}
+button{font:500 14px Inter,system-ui,sans-serif;color:var(--acc);background:var(--tint);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+ul,ol{padding-left:22px;margin:0 0 14px}
+li{margin:4px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 32px}
+.qs li{margin:10px 0}
+footer{color:var(--soft);font-size:14px;border-top:1px solid var(--rule);margin-top:56px;padding:22px 0 48px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--soft);font-size:12.5px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Anchor database design</h1>
+<p class="meta">Anchor (PSU second brain) · cloud database design for review · 7 December 2026 · design only, not built yet</p>
+<p class="lede">Anchor will store each participant's data in <b>Google Cloud Firestore</b> (Singapore region), in a private space under a <b>participant code</b> such as P07. The phone stays the main copy and keeps working offline; it syncs to the cloud only after the participant signs in and consents. Chat messages, note text and private health notes never leave the phone. An admin can read every participant's data by code, but cannot change it.</p>
+
+<figure>
+<svg class="diag wide" viewBox="0 0 980 430" role="img" aria-label="Data flow: the phone keeps the main copy and private data, syncs selected data to Firestore under the participant's code, the admin dashboard reads Firestore, and the AI proxy keeps only a daily counter.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d2bd8"/></marker></defs>
+<g font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor">
+<rect x="10" y="40" width="300" height="370" rx="14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="30" y="72" font-size="16" font-weight="600">Phone · Anchor app</text>
+<text x="30" y="94" opacity=".7">second_brain.json, the main copy</text>
+<rect x="30" y="112" width="260" height="130" rx="8" fill="#1d2bd8" fill-opacity=".09" stroke="#1d2bd8" stroke-opacity=".5"/>
+<text x="44" y="136" font-weight="600" fill="#1d2bd8">Syncs to the cloud</text>
+<text x="44" y="160">daily + hourly screen time · logs</text>
+<text x="44" y="180">schedule blocks · preferences</text>
+<text x="44" y="200">confirmed memories · notes</text>
+<text x="44" y="220">nudge events · recaps · risk</text>
+<rect x="30" y="258" width="260" height="132" rx="8" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 4"/>
+<text x="44" y="282" font-weight="600">Stays on the phone</text>
+<text x="44" y="306">chat with Mira · log note text</text>
+<text x="44" y="326">private health notes and facts</text>
+<text x="44" y="346">nickname · app names</text>
+<text x="44" y="366">API keys · proxy install ID</text>
+<line x1="292" y1="177" x2="455" y2="177" stroke="#1d2bd8" stroke-width="2.5" marker-end="url(#arb)"/>
+<text x="372" y="160" text-anchor="middle" fill="#1d2bd8" font-weight="600">sync after sign-in</text>
+<text x="372" y="200" text-anchor="middle" opacity=".75">and consent</text>
+<line x1="455" y1="225" x2="295" y2="225" stroke="#1d2bd8" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arb)"/>
+<text x="372" y="246" text-anchor="middle" opacity=".75">restore on a new phone</text>
+<rect x="460" y="40" width="300" height="250" rx="14" fill="#1d2bd8" fill-opacity=".06" stroke="#1d2bd8" stroke-width="1.5"/>
+<text x="480" y="72" font-size="16" font-weight="600">Cloud Firestore</text>
+<text x="480" y="94" opacity=".7">asia-southeast1 (Singapore)</text>
+<text x="480" y="126" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13">users/{uid}  code: "P07"</text>
+<text x="496" y="150" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12.5" opacity=".85">daily/ logs/ blocks/ facts/</text>
+<text x="496" y="170" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12.5" opacity=".85">notes/ nudges/ recaps/</text>
+<text x="496" y="190" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12.5" opacity=".85">risk_daily/</text>
+<text x="480" y="226" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13">admins/{uid}</text>
+<text x="480" y="262" opacity=".75">Security rules: owner reads and writes;</text>
+<text x="480" y="280" opacity=".75">admin reads only</text>
+<rect x="800" y="40" width="170" height="124" rx="14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="816" y="70" font-size="15" font-weight="600">Firebase Auth</text>
+<text x="816" y="94">code + PIN</text>
+<text x="816" y="114" opacity=".7" font-size="12">p07@anchor-study</text>
+<text x="816" y="130" opacity=".7" font-size="12">.local (no real email)</text>
+<line x1="798" y1="105" x2="762" y2="105" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="460" y="330" width="300" height="80" rx="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="480" y="362" font-size="15" font-weight="600">Admin dashboard (later)</text>
+<text x="480" y="384" opacity=".7">per code + totals · read only</text>
+<line x1="610" y1="328" x2="610" y2="294" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+<text x="620" y="316" opacity=".8">reads</text>
+<rect x="800" y="232" width="170" height="178" rx="14" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="1.2"/>
+<text x="816" y="262" font-size="15" font-weight="600">AI proxy</text>
+<text x="816" y="284" opacity=".7">Cloudflare Worker</text>
+<text x="816" y="314">not a database:</text>
+<text x="816" y="334">one counter per</text>
+<text x="816" y="354">install per day,</text>
+<text x="816" y="374">deleted after 2 days</text>
+</g>
+</svg>
+<svg class="diag tall" viewBox="0 0 400 720" role="img" aria-label="Data flow on a phone screen: phone keeps the main copy, syncs to Firestore after sign-in and consent, admin dashboard reads Firestore, AI proxy keeps only a daily counter.">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="arb2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1d2bd8"/></marker></defs>
+<g font-family="Inter,system-ui,sans-serif" font-size="14" fill="currentColor">
+<rect x="10" y="10" width="380" height="250" rx="14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="28" y="40" font-size="17" font-weight="600">Phone · Anchor app</text>
+<text x="28" y="62" opacity=".7">second_brain.json, the main copy</text>
+<text x="28" y="94" font-weight="600" fill="#1d2bd8">Syncs to the cloud</text>
+<text x="28" y="116">screen time · logs · schedule</text>
+<text x="28" y="136">preferences · memories · notes</text>
+<text x="28" y="156">nudges · recaps · risk</text>
+<text x="28" y="190" font-weight="600">Stays on the phone</text>
+<text x="28" y="212">chat · note text · private notes</text>
+<text x="28" y="232">nickname · app names · keys</text>
+<line x1="200" y1="262" x2="200" y2="318" stroke="#1d2bd8" stroke-width="2.5" marker-end="url(#arb2)"/>
+<text x="212" y="296" fill="#1d2bd8" font-weight="600">sync after sign-in + consent</text>
+<rect x="10" y="322" width="380" height="180" rx="14" fill="#1d2bd8" fill-opacity=".06" stroke="#1d2bd8" stroke-width="1.5"/>
+<text x="28" y="352" font-size="17" font-weight="600">Cloud Firestore · Singapore</text>
+<text x="28" y="382" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13.5">users/{uid}  code "P07"</text>
+<text x="40" y="406" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13" opacity=".85">daily/ logs/ blocks/ facts/</text>
+<text x="40" y="428" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13" opacity=".85">notes/ nudges/ recaps/ risk_daily/</text>
+<text x="28" y="458" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="13.5">admins/{uid}</text>
+<text x="28" y="486" opacity=".75">owner reads + writes · admin reads</text>
+<line x1="200" y1="560" x2="200" y2="506" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar2)"/>
+<text x="212" y="538" opacity=".8">reads</text>
+<rect x="10" y="562" width="180" height="148" rx="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="26" y="590" font-size="15" font-weight="600">Admin dashboard</text>
+<text x="26" y="612" opacity=".7">(later)</text>
+<text x="26" y="640">per code + totals</text>
+<text x="26" y="662">read only</text>
+<rect x="210" y="562" width="180" height="148" rx="14" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="1.2"/>
+<text x="226" y="590" font-size="15" font-weight="600">AI proxy</text>
+<text x="226" y="612" opacity=".7">not a database</text>
+<text x="226" y="640">daily counter per</text>
+<text x="226" y="662">install, deleted</text>
+<text x="226" y="684">after 2 days</text>
+</g>
+</svg>
+<figcaption>Figure 1. Where each kind of data lives. Only the data in the blue box ever reaches the cloud, and only after the participant signs in with their code and agrees on a consent screen. Sign-in uses Firebase Auth with the participant code as the account name.</figcaption>
+</figure>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#decisions">Decisions</a><a href="#structure">Structure</a><a href="#fields">Fields</a><a href="#phone-only">Phone only</a><a href="#rules">Access rules</a><a href="#sync">Sync</a><a href="#accounts">Accounts</a><a href="#privacy">Privacy</a><a href="#capacity">Capacity</a><a href="#questions">Questions</a><a href="#next">Next steps</a>
+</nav>
+
+<h2 id="decisions">Decisions</h2>
+<div class="decisions">
+<div><b>Database: Cloud Firestore</b><span>Google's document database with a Flutter SDK, offline cache and security rules. Free Spark plan is enough for the trial.</span></div>
+<div><b>Region: asia-southeast1 (Singapore)</b><span>Closest Google region to Malaysia; fixed when the database is created.</span></div>
+<div><b>Identity: participant code + PIN</b><span>Each participant gets a code (P07) and a 6-digit PIN from the researcher. No real names or emails are stored in the database.</span></div>
+<div><b>Data scope: all but private text</b><span>Screen time, logs, schedule, preferences, memories, notes and nudges sync. Chat, note text and private health items stay on the phone.</span></div>
+<div><b>Admin: per participant by code, read only</b><span>The admin sees each code's data and totals across codes. Users see only their own data. Nobody can edit another person's data.</span></div>
+<div><b>Phone stays the main copy</b><span>Anchor still works without internet and without signing in (spec rule 2). The cloud is a synced copy used for recall on a new phone, history and analysis.</span></div>
+</div>
+
+<h2 id="structure">Structure: one private space per participant</h2>
+<div class="col">
+<p>Firestore stores <b>documents</b> (records of named fields) inside <b>collections</b>. Each participant has one document in <code>users</code>, keyed by their Firebase account id, with sub-collections for each kind of record. This mirrors the app's local file one-to-one, so syncing is a direct copy and nothing needs converting.</p>
+</div>
+<figure>
+<div class="tree"><b>users</b>/{uid}                <i>one per participant: code, consent, preferences</i>
+├── <b>daily</b>/{yyyy-MM-dd}       <i>one complete day of screen time, with its 24 hours inside</i>
+├── <b>logs</b>/{logId}             <i>episodes and check-ins (ratings, triggers, block)</i>
+├── <b>blocks</b>/{blockId}         <i>schedule: classes, study, work, folders</i>
+├── <b>facts</b>/{factId}           <i>what Mira remembers (confirmed, not private)</i>
+├── <b>notes</b>/{noteId}           <i>today's context notes (not private)</i>
+├── <b>nudges</b>/{nudgeId}         <i>every nudge shown and how it was answered</i>
+├── <b>recaps</b>/{yyyy-MM-dd}      <i>weekly reflection reports</i>
+└── <b>risk_daily</b>/{yyyy-MM-dd}  <i>the day's risk level, score and model (new)</i>
+<b>admins</b>/{uid}                <i>who may use the admin dashboard</i></div>
+<figcaption>Figure 2. Collections. Document ids are the same ids the app already uses, so a re-sync updates the same document instead of making a duplicate.</figcaption>
+</figure>
+
+<h2 id="fields">Fields</h2>
+<p class="col">Types are Firestore types. Times are stored twice where it matters: as a Firestore <code>timestamp</code> (for sorting and queries) and as local time with its UTC offset (thesis 3.3.4, so the clock time the participant saw is never lost). Example values are made up.</p>
+
+<h3>users/{uid}</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Type</th><th>Example</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>code</code></td><td class="t">string</td><td>"P07"</td><td>Participant code. Set once, never changed.</td></tr>
+<tr><td><code>consent_at</code></td><td class="t">timestamp</td><td>2026-12-10 09:12</td><td>When they agreed to upload; nothing syncs before this.</td></tr>
+<tr><td><code>consent_version</code></td><td class="t">string</td><td>"1.0"</td><td>Which consent text they agreed to.</td></tr>
+<tr><td><code>created_at</code></td><td class="t">timestamp</td><td>2026-12-10 09:12</td><td>First sign-in.</td></tr>
+<tr><td><code>last_sync_at</code></td><td class="t">timestamp</td><td>2026-12-14 22:40</td><td>Last successful sync; lets the admin spot inactive participants.</td></tr>
+<tr><td><code>app_version</code></td><td class="t">string</td><td>"1.0.0+1"</td><td>Build that last synced.</td></tr>
+<tr><td><code>data_schema</code></td><td class="t">number</td><td>9</td><td>Version of the data layout (matches the phone file's schema_version).</td></tr>
+<tr><td><code>timezone_name</code></td><td class="t">string</td><td>"+08"</td><td>Phone time zone name, for reading times correctly.</td></tr>
+<tr><td><code>utc_offset_minutes</code></td><td class="t">number</td><td>480</td><td>Phone offset from UTC (Malaysia is +480).</td></tr>
+<tr><td><code>preferences</code></td><td class="t">map</td><td>see below</td><td>Limits and notification choices (the "store the preference" item).</td></tr>
+</tbody></table></div>
+<p class="col"><code>preferences</code> holds: <code>limits</code> (map of minutes: social, video, games, total), <code>warningsEnabled</code>, <code>sessionMinutes</code>, <code>logReminder</code>, <code>reminderHour</code>, <code>askAfterSession</code>, <code>draftMinutes</code>, <code>headsUp</code>, <code>classNudge</code>, <code>limit_suggestion_dismissed_at</code>. Same names as the app.</p>
+
+<h3>daily/{yyyy-MM-dd}</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Type</th><th>Example</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>date</code></td><td class="t">string</td><td>"2026-12-11"</td><td>Local calendar date (also the document id).</td></tr>
+<tr><td><code>day_start</code></td><td class="t">string</td><td>"2026-12-11T00:00:00+08:00"</td><td>Local midnight with offset, as saved on the phone.</td></tr>
+<tr><td><code>total_min</code></td><td class="t">number</td><td>446.6</td><td>All foreground minutes, audio included (matches Digital Wellbeing).</td></tr>
+<tr><td><code>social_min</code>, <code>video_min</code>, <code>games_min</code>, <code>audio_min</code>, <code>chat_min</code>, <code>other_min</code></td><td class="t">number</td><td>146.4</td><td>Minutes per app group.</td></tr>
+<tr><td><code>unlocks</code>, <code>opens</code></td><td class="t">number</td><td>21, 145</td><td>Screen unlocks and app opens.</td></tr>
+<tr><td><code>late_night_min</code></td><td class="t">number</td><td>144.3</td><td>Minutes between 23:00 and 05:00, audio excluded.</td></tr>
+<tr><td><code>counting_version</code></td><td class="t">number</td><td>3</td><td>Which counting rules produced the row (A4, A5).</td></tr>
+<tr><td><code>hours</code></td><td class="t">array</td><td>[{hour: 21, category: "social", minutes: 31.0}]</td><td>Non-zero minutes per hour and group. Kept inside the day, so one day is one document.</td></tr>
+</tbody></table></div>
+
+<h3>logs/{logId}</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Field</th><th>Type</th><th>Example</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>timestamp</code></td><td class="t">timestamp</td><td>2026-12-11 21:40</td><td>When it happened.</td></tr>
+<tr><td><code>local_time</code></td><td class="t">string</td><td>"2026-12-11T21:40:12+08:00"</td><td>Same moment as local time with offset.</td></tr>
+<tr><td><code>kind</code></td><td class="t">string</td><td>"episode"</td><td>"episode" or "checkIn".</td></tr>
+<tr><td><code>mood_rating</code>, <code>perceived_stress</code>, <code>craving_intensity</code></td><td class="t">number 1–5</td><td>2, 4, 4</td><td>Self-reported ratings.</td></tr>
+<tr><td><code>trigger_category</code></td><td class="t">array</td><td>["boredom"]</td><td>boredom, stress, avoidance, reward, lateNight, urge, other.</td></tr>
+<tr><td><code>perceived_duration</code></td><td class="t">number</td><td>40</td><td>Minutes.</td></tr>
+<tr><td><code>continued_or_resisted</code></td><td class="t">string</td><td>"continued"</td><td>Outcome.</td></tr>
+<tr><td><code>app_group</code></td><td class="t">string</td><td>"video"</td><td>Group of a drafted session, never the app's name.</td></tr>
+<tr><td><code>block_id</code>, <code>block_type</code></td><td class="t">string</td><td>"lec1", "class"</td><td>Schedule block at the time (C1).</td></tr>
+<tr><td><code>source</code>, <code>nudge_id</code></td><td class="t">string</td><td>"nudge"</td><td>Set when saved from a notification button (D2); such ratings are defaults.</td></tr>
+<tr><td><code>synthetic</code></td><td class="t">boolean</td><td>false</td><td>Demo data; true rows are never uploaded.</td></tr>
+</tbody></table></div>
+
+<h3>blocks, facts, notes</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Collection</th><th>Fields</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>blocks</code></td><td>title, type (class | study | work | sleep | break | personal | folder), start "HH:mm", end, weekdays [1–7], parent_id, quiet, cancelled_dates[]</td><td>The whole schedule, so it comes back on a new phone. Titles are typed by the participant (see question 1).</td></tr>
+<tr><td><code>facts</code></td><td>text, category (preference | trigger | what_helps | pattern), source, private, created_at, last_confirmed, times_helped</td><td>Only facts the participant confirmed and did not mark private. The rules reject private: true.</td></tr>
+<tr><td><code>notes</code></td><td>date, block_id, type (mood | block_feedback | plan), label, private, source, until</td><td>Health notes are always private, so they never upload.</td></tr>
+</tbody></table></div>
+
+<h3>nudges, recaps, risk_daily</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Collection</th><th>Fields</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>nudges</code></td><td>fired_at, type (calendar | calendar_followup | limit | heads_up …), group, block_type, response, responded_at, left_within_5min; D3 adds left_within_10min, minutes_next_30</td><td>The evaluation data for "did nudges help" (thesis 5.4).</td></tr>
+<tr><td><code>recaps</code></td><td>created_at, text, risk_level, model</td><td>The AI weekly report. Built from numbers only, so it holds no chat or names.</td></tr>
+<tr><td><code>risk_daily</code></td><td>date, level, score, model, reasons[], computed_at</td><td>New: one row a day so the dashboard can chart risk over time. Today the app computes risk live and keeps no history.</td></tr>
+</tbody></table></div>
+
+<h2 id="phone-only">What stays on the phone, and why</h2>
+<div class="two">
+<ul>
+<li><b>Chat with Mira</b>: free text, may contain anything personal.</li>
+<li><b>Log note text</b> (<code>context_note</code>): free text.</li>
+<li><b>Private health notes and private facts</b>: the participant marked them private.</li>
+<li><b>Nickname</b>: the code replaces it.</li>
+</ul>
+<ul>
+<li><b>App names and package names</b> (<code>app_label</code>, <code>app_package</code>, <code>draft_id</code>): groups are enough for analysis and reveal less.</li>
+<li><b>Developer API keys</b>: Android secure storage only.</li>
+<li><b>Proxy install ID</b>: only for the AI daily limit.</li>
+<li><b>Demo (synthetic) logs</b>.</li>
+</ul>
+</div>
+<p class="col">The export file (Export v2) is unchanged and still works as a manual backup or for participants who do not sign in.</p>
+
+<h2 id="rules">Access rules</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Who</th><th>Own data</th><th>Other participants</th><th>admins list</th></tr></thead><tbody>
+<tr><td>Participant (signed in)</td><td>Read, create, update, delete</td><td>No access</td><td>Can check only their own entry</td></tr>
+<tr><td>Admin</td><td>Same as a participant</td><td>Read only, every code</td><td>Can check only their own entry</td></tr>
+<tr><td>Not signed in</td><td>No access</td><td>No access</td><td>No access</td></tr>
+<tr><td>Firebase console (researcher)</td><td colspan="3">Full access for setup, account creation and deletion requests. Not used by the app.</td></tr>
+</tbody></table></div>
+<p class="col">Extra rules enforced by the server, not just the app: the participant <code>code</code> cannot be changed; a saved day in <code>daily</code> can be created but never overwritten (spec rule 1); facts and notes marked private are rejected; log documents with note text are rejected.</p>
+<div class="codehead"><b>firestore.rules</b><button type="button" id="copyRules">Copy rules</button></div>
+<pre id="rulesText">rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() &amp;&amp; request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn() &amp;&amp; exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) &amp;&amp; request.resource.data.code is string;
+      allow update: if isOwner(uid)
+        &amp;&amp; request.resource.data.code == resource.data.code;   // code never changes
+      allow delete: if false;                                  // deletion via console
+
+      match /daily/{day} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid);
+        allow update, delete: if false;                        // a saved day is final
+      }
+      match /facts/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) &amp;&amp; request.resource.data.private == false;
+        allow delete: if isOwner(uid);
+      }
+      match /notes/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) &amp;&amp; request.resource.data.private == false;
+        allow delete: if isOwner(uid);
+      }
+      match /logs/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid)
+          &amp;&amp; !('context_note' in request.resource.data)
+          &amp;&amp; !('app_label' in request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if isOwner(uid)
+          &amp;&amp; other in ['blocks', 'nudges', 'recaps', 'risk_daily'];
+      }
+    }
+
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;                                   // added in the console only
+    }
+  }
+}</pre>
+
+<h2 id="sync">Sync behaviour</h2>
+<div class="col">
+<ol>
+<li><b>Before sign-in nothing is uploaded.</b> Anchor works exactly as now.</li>
+<li><b>First sign-in</b> shows the consent screen. On agreeing, everything allowed is uploaded once from the phone.</li>
+<li><b>New phone:</b> signing in with the same code and PIN downloads the data first, then the phone becomes the main copy again ("recall").</li>
+<li><b>After that</b>, each change is written when it happens (a new log, a changed block, a confirmed fact), and a full catch-up runs on every app open or resume, as the screen-time refresh does now.</li>
+<li><b>Offline:</b> Firestore's own offline queue holds writes and sends them when the phone is online again.</li>
+<li><b>Conflicts:</b> the phone wins for its own data (one participant, one phone at a time). Days in <code>daily</code> are written once and never changed. Deleting a log on the phone deletes it in the cloud.</li>
+<li><b>Sign out</b> (Settings) stops syncing. Cloud data stays until the researcher deletes it on request.</li>
+</ol>
+</div>
+
+<h2 id="accounts">Accounts and admin setup</h2>
+<div class="col">
+<ol>
+<li>The researcher creates a Firebase project, the Firestore database (Singapore), and enables <b>Email/Password</b> sign-in.</li>
+<li>For each participant, in Firebase Auth: add a user with email <code>p07@anchor-study.local</code> and a 6-digit PIN as the password. The email is never used to send mail; it only carries the code. In the app the participant types just <code>P07</code> and the PIN.</li>
+<li>The researcher keeps the code-to-person list on paper with the consent forms, never in the database.</li>
+<li>For the admin, add a user (for example <code>admin1@anchor-study.local</code>), then create the document <code>admins/{that user's uid}</code> in the console.</li>
+<li>Publish <code>firestore.rules</code> above in the console.</li>
+</ol>
+</div>
+
+<h2 id="privacy">Privacy and ethics</h2>
+<div class="col">
+<ul>
+<li><b>Pseudonymous by design:</b> codes instead of names; no emails, nicknames, app names or free text in the database.</li>
+<li><b>Consent:</b> an in-app screen states what is uploaded (the blue box in Figure 1), where (Google Cloud, Singapore), who can see it (the participant and the research admin), and how to stop (sign out) or delete (ask the researcher). Its version is stored with the agreement.</li>
+<li><b>Malaysia PDPA 2010:</b> purpose limited to the study, data held outside Malaysia (Singapore) should be named in the consent form, retention period to be set by the supervisor (question 3), deletion on request.</li>
+<li><b>Security:</b> Google encrypts data at rest and in transit; access is limited by the rules above; the admin cannot alter data.</li>
+<li><b>Not clinical:</b> risk levels are screening estimates, stored and shown as such, never as a diagnosis.</li>
+</ul>
+<div class="callout"><b>For the ethics form:</b> the uploaded data is behavioural (minutes, counts, ratings, categories) under a code. The only participant-typed text that can upload is schedule block titles, confirmed memory sentences and non-private note labels.</div>
+</div>
+
+<h2 id="capacity">Capacity on the free plan</h2>
+<div class="col">
+<p>Firestore's free Spark plan allows 50,000 reads, 20,000 writes and 20,000 deletes a day, and 1 GiB stored. One participant writes roughly 7 day documents, 20–40 logs, 20–40 nudges, 7 risk rows and a few blocks, facts and notes a week: about 100–150 writes a week, under 30 a day. Thirty participants for two weeks stay far below the limits (about 900 writes a day at most, a few megabytes stored). An admin dashboard reading everyone's data a few times a day also fits.</p>
+</div>
+
+<h2 id="questions">Questions for the supervisor</h2>
+<ol class="col qs">
+<li><b>Schedule block titles</b> (for example a course code) are typed by participants. Upload them so the schedule comes back on a new phone, or upload only the block type and times?</li>
+<li><b>App names:</b> the design uploads only groups (social, video, games…). Does the analysis need specific apps (for example "TikTok" vs "YouTube")?</li>
+<li><b>Retention:</b> how long is data kept after the study ends, and who deletes it?</li>
+<li><b>Recap text:</b> keep the AI weekly reports in the cloud for history, or only the numbers behind them?</li>
+<li><b>Accounts:</b> researcher creates every code and PIN (design above), or participants register with a code you hand out?</li>
+</ol>
+
+<h2 id="next">Next steps</h2>
+<div class="col">
+<ol>
+<li>Supervisor reviews this design and answers the questions.</li>
+<li>Researcher creates the Firebase project (Singapore) and downloads <code>google-services.json</code>.</li>
+<li>Build: sign-in screen (code + PIN), consent screen, sync service, risk_daily rows, "Sign out and stop syncing" in Settings; tests for what is and is not uploaded. New packages: firebase_core, firebase_auth, cloud_firestore.</li>
+<li>Test on the emulator, then on a phone; reinstall on a second device to check recall.</li>
+<li>Later: the admin dashboard on top of the same data.</li>
+</ol>
+</div>
+
+<footer>Anchor · second brain for problematic smartphone use · database design for the FYP. Field names match the app's data file (schema_version 8, after items A1–D2); sync adds data_schema 9.</footer>
+</div>
+<script>
+{
+  const b = document.getElementById('copyRules');
+  b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('rulesText').textContent);
+      b.textContent = 'Copied';
+    } catch (e) {
+      b.textContent = 'Select the text to copy';
+    }
+    setTimeout(() => { b.textContent = 'Copy rules'; }, 2000);
+  });
+}
+</script>
+</body>
+</html>

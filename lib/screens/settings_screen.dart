@@ -7,6 +7,7 @@ import '../services/app_state.dart';
 import '../services/companion_ai.dart';
 import '../services/risk_model.dart';
 import '../widgets/common.dart';
+import 'cloud_screen.dart';
 import 'remembered_screen.dart';
 import 'screen_time_screen.dart';
 
@@ -191,6 +192,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                   context, MaterialPageRoute(builder: (_) => const RememberedScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: Icon(state.cloudSyncing ? Icons.cloud_done_outlined : Icons.cloud_outlined),
+              title: const Text('Cloud sync'),
+              subtitle: Text(!state.cloudAvailable
+                  ? 'Not set up in this build'
+                  : state.cloudSyncing
+                      ? 'Syncing as ${state.cloudCode}'
+                      : state.cloudSignedIn
+                          ? 'Signed in as ${state.cloudCode}, waiting for your OK'
+                          : 'Off. Sign in with your participant code'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const CloudScreen())),
             ),
           ),
           const SizedBox(height: 24),

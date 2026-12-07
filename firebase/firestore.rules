@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && request.resource.data.code is string;
+      allow update: if isOwner(uid)
+        && request.resource.data.code == resource.data.code;   // code never changes
+      allow delete: if false;                                  // deletion via console
+
+      match /daily/{day} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid);
+        allow update, delete: if false;                        // a saved day is final
+      }
+      match /facts/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) && request.resource.data.private == false;
+        allow delete: if isOwner(uid);
+      }
+      match /notes/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid) && request.resource.data.private == false;
+        allow delete: if isOwner(uid);
+      }
+      match /logs/{id} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if isOwner(uid)
+          && !('context_note' in request.resource.data)
+          && !('app_label' in request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+      match /{other}/{id} {                                    // blocks, nudges, recaps, risk_daily
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if isOwner(uid)
+          && other in ['blocks', 'nudges', 'recaps', 'risk_daily'];
+      }
+    }
+
+    match /admins/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;                                   // added in the console only
+    }
+  }
+}

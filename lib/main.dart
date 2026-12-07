@@ -10,11 +10,16 @@ import 'screens/memory_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/schedule_screen.dart';
 import 'services/app_state.dart';
+import 'services/firestore_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cloud sync only when this build has a Firebase project; else on-device.
+  final cloud = await FirestoreCloudStore.init() ? FirestoreCloudStore() : null;
   runApp(ChangeNotifierProvider(
-    create: (_) => AppState()..init(),
+    create: (_) => AppState()
+      ..cloud = cloud
+      ..init(),
     child: const MiraApp(),
   ));
 }
