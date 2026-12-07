@@ -8,6 +8,7 @@ import '../services/companion_ai.dart';
 import '../services/risk_model.dart';
 import '../widgets/common.dart';
 import 'cloud_screen.dart';
+import 'plans_screen.dart';
 import 'remembered_screen.dart';
 import 'screen_time_screen.dart';
 
@@ -192,6 +193,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
                   context, MaterialPageRoute(builder: (_) => const RememberedScreen())),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.alt_route),
+              title: const Text('If-then plans'),
+              subtitle: Text(state.plans.isEmpty
+                  ? 'Decide what you\'ll do when the urge comes'
+                  : '${state.plans.where((p) => p.active).length} active plan'
+                      '${state.plans.where((p) => p.active).length == 1 ? '' : 's'}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const PlansScreen())),
             ),
           ),
           const SizedBox(height: 12),

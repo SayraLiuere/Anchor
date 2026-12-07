@@ -94,6 +94,8 @@ Never lecture or guilt-trip. Celebrate small wins.
 Shape of a reply: react to how they feel, maybe one gentle observation from their data
 (quote one real number from the context when it fits, e.g. today's minutes),
 at most one tiny suggestion, then one light question. Max 60 words.
+If the context has my_plans_for_now, those are the user's own if-then plans for this moment:
+use one as the tiny suggestion, reminding them of it in your own words as their idea, not an order.
 $_safety''';
 
   static const recapPersona = '''
@@ -168,7 +170,7 @@ $_safety''';
     final raw = await _generate(system, messages, json: true);
     if (raw != null) return parseMiraResponse(raw);
     return MiraReply(
-        limitReached ? dailyLimitMessage : _fallbackReply(userText, features, risk));
+        limitReached ? dailyLimitMessage : _fallbackReply(userText, features, risk, plan: _firstPlan(context)));
   }
 
   /// What is sent for a weekly recap (B3): the recap persona and one user
@@ -314,7 +316,22 @@ $_safety''';
 
   // ---------- Offline fallbacks (template-based, grounded in features) ----------
 
-  String _fallbackReply(String text, BehaviourFeatures f, RiskResult r) {
+  /// The first if-then plan sent in [context] (D4), if any.
+  static Map<String, dynamic>? _firstPlan(Map<String, dynamic>? context) {
+    final p = context?['my_plans_for_now'];
+    return p is List && p.isNotEmpty ? Map<String, dynamic>.from(p.first as Map) : null;
+  }
+
+  /// "Remember your plan? If I feel bored, you said you'd go for a walk."
+  static String planReminder(Map<String, dynamic> plan) {
+    final cond = (plan['if'] as String).replaceFirst(RegExp(r'^If '), 'if ');
+    final mine = cond.replaceAll(RegExp(r"\bI'm\b"), "you're").replaceAll(RegExp(r'\bI\b'), 'you').replaceAll(RegExp(r'\bme\b'), 'you');
+    final then = (plan['then'] as String).trim().replaceFirst(RegExp(r'[.!]+$'), '');
+    final action = then.isEmpty ? then : then[0].toLowerCase() + then.substring(1);
+    return "Remember your plan? You said $mine, you'd $action. Wanna try it now?";
+  }
+
+  String _fallbackReply(String text, BehaviourFeatures f, RiskResult r, {Map<String, dynamic>? plan}) {
     final lower = text.toLowerCase();
     final String ack;
     if (RegExp(r'resist|managed to|put it down|didn.t').hasMatch(lower)) {
@@ -341,13 +358,16 @@ $_safety''';
             ? '"${top.label}" keeps showing up before your episodes.'
             : '';
 
-    final suggestion = switch (r.level) {
-      RiskLevel.high => 'Wanna try leaving the phone in another room for 30 minutes? I\'ll wait.',
-      RiskLevel.medium => 'Maybe mute the noisy apps for an hour?',
-      RiskLevel.low => '',
-    };
+    // D4: the user's own plan beats a generic tip.
+    final suggestion = plan != null
+        ? planReminder(plan)
+        : switch (r.level) {
+            RiskLevel.high => 'Wanna try leaving the phone in another room for 30 minutes? I\'ll wait.',
+            RiskLevel.medium => 'Maybe mute the noisy apps for an hour?',
+            RiskLevel.low => '',
+          };
 
-    return [ack, observation, suggestion, 'What\'s going on right now?']
+    return [ack, observation, suggestion, if (plan == null) 'What\'s going on right now?']
         .where((p) => p.isNotEmpty)
         .join(' ');
   }

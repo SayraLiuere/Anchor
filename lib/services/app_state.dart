@@ -18,6 +18,8 @@ import 'dart:async' show TimeoutException, Timer, unawaited;
 import '../models/nudge_event.dart';
 import 'memory.dart';
 import '../models/fact.dart';
+import '../models/if_then_plan.dart';
+import 'plans.dart';
 import '../models/context_note.dart';
 import 'features.dart';
 import 'risk_grid.dart';
@@ -51,7 +53,8 @@ class AppState extends ChangeNotifier {
   /// v7 (C3): adds context_notes.
   /// v8 (D2): adds nudge_events; logs can have source and nudge_id.
   /// v9 (cloud sync): adds cloud and risk_daily.
-  static const schemaVersion = 9;
+  /// v10 (D4): adds plans.
+  static const schemaVersion = 10;
 
   /// True when the bundled Random Forest loaded (used with screen time on).
   bool get forestAvailable => riskEngine.forest != null;
@@ -152,6 +155,10 @@ class AppState extends ChangeNotifier {
             .toList();
         facts = (j['facts'] as List? ?? [])
             .map((e) => Fact.fromJson(e as Map<String, dynamic>))
+            .toList();
+        plans = (j['plans'] as List? ?? [])
+            .map((e) => IfThenPlan.fromJson(e as Map<String, dynamic>))
+            .whereType<IfThenPlan>()
             .toList();
         blocks = (j['blocks'] as List? ?? [])
             .map((e) => ScheduleBlock.fromJson(e as Map<String, dynamic>))
@@ -344,6 +351,7 @@ class AppState extends ChangeNotifier {
       'usage_hourly': usageHourly.map((e) => e.toJson()).toList(),
       'blocks': blocks.map((b) => b.toJson()).toList(),
       'facts': facts.map((f) => f.toJson()).toList(),
+      'plans': plans.map((p) => p.toJson()).toList(),
       'context_notes': notes.map((n) => n.toJson()).toList(),
       'nudge_events': nudgeEvents.map((n) => n.toJson()).toList(),
       'risk_daily': riskDaily.map((r) => r.toJson()).toList(),
@@ -440,6 +448,7 @@ class AppState extends ChangeNotifier {
       blockType: tag?.$2,
     );
     logs.add(entry);
+    plans = countPlansForLog(plans, entry); // D4
     screen.markLogged(DateTime.now());
     _updateDrafts();
     _changed();
@@ -498,12 +507,15 @@ class AppState extends ChangeNotifier {
 
   // ---------- Companion ----------
 
-  Future<void> sendToCompanion(String text) async {
+  /// [plansFor] overrides which if-then plans Mira is reminded of (D4); by
+  /// default those for the current hour and block.
+  Future<void> sendToCompanion(String text, {List<IfThenPlan>? plansFor}) async {
     chat.add(ChatMessage(fromUser: true, text: text));
     companionTyping = true;
     notifyListeners();
     final now = DateTime.now();
     final scrubber = promptScrubber;
+    final myPlans = plansFor ?? plansNow(now);
     final answer = await ai.reply(
       userText: text,
       features: features,
@@ -521,6 +533,7 @@ class AppState extends ChangeNotifier {
         ),
         'remembered': factsForPrompt(relevantFacts(now), scrubber),
         'today_notes': notesForPrompt(notesOn(now), scrubber),
+        if (myPlans.isNotEmpty) 'my_plans_for_now': plansForPrompt(myPlans, scrubber),
       },
       scrubber: scrubber,
     );
@@ -651,6 +664,44 @@ class AppState extends ChangeNotifier {
     _changed();
   }
 
+  // ---------- If-then plans (D4) ----------
+
+  /// The user's if-then plans. Stored as `plans`.
+  List<IfThenPlan> plans = [];
+
+  /// Plans for this moment in chat: the current hour and block.
+  List<IfThenPlan> plansNow(DateTime now) =>
+      matchingPlans(plans, now: now, blockType: schedule.currentBlock(now)?.type);
+
+  void addPlan({
+    Trigger? trigger,
+    int? fromHour,
+    int? toHour,
+    BlockType? blockType,
+    required String action,
+  }) {
+    plans.add(IfThenPlan(
+      id: _uuid.v4(),
+      trigger: trigger,
+      fromHour: trigger == null ? fromHour : null,
+      toHour: trigger == null ? toHour : null,
+      blockType: blockType,
+      action: action.trim(),
+    ));
+    _changed();
+  }
+
+  void updatePlan(IfThenPlan p) {
+    final i = plans.indexWhere((x) => x.id == p.id);
+    if (i >= 0) plans[i] = p;
+    _changed();
+  }
+
+  void deletePlan(String id) {
+    plans.removeWhere((p) => p.id == id);
+    _changed();
+  }
+
   /// Every app name and the display name Mira's AI must not see (B2):
   /// apps used today, apps of drafted sessions and logged episodes.
   PromptScrubber get promptScrubber => PromptScrubber(
@@ -678,7 +729,8 @@ class AppState extends ChangeNotifier {
       desc.write(e.resisted ? ' and I managed to resist.' : ', about ${e.durationMinutes} min.');
     }
     desc.write(' Mood ${e.mood}/5, stress ${e.stress}/5, urge ${e.craving}/5.');
-    await sendToCompanion(desc.toString());
+    // D4: remind of the plans made for this trigger, hour or block.
+    await sendToCompanion(desc.toString(), plansFor: plansForLog(plans, e));
   }
 
   void clearChat() {
@@ -975,6 +1027,11 @@ class AppState extends ChangeNotifier {
     final queue = await screen.takePending();
     if (queue.isEmpty) return;
     final m = applyPending(queue, logs: logs, nudges: nudgeEvents, blocks: blocks);
+    // D4: answers tapped on a notification count for matching time plans.
+    final known = logs.map((l) => l.id).toSet();
+    for (final e in m.logs.where((l) => !known.contains(l.id))) {
+      plans = countPlansForLog(plans, e);
+    }
     logs = m.logs;
     nudgeEvents = m.nudges;
     final scheduleChanged = m.blocks.length != blocks.length ||
@@ -1003,6 +1060,7 @@ class AppState extends ChangeNotifier {
     weeklySummaryAt = null;
     facts.clear();
     pendingFacts.clear();
+    plans.clear();
     notes.clear();
     pendingNotes.clear();
     riskDaily.clear();
