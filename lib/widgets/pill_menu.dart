@@ -21,33 +21,59 @@ class PillMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final x = AnchorColors.of(context);
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: x.nav,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: const Color(0x338CC7D1)),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8))],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          for (var i = 0; i < tabs.length; i++)
-            _Tab(
-              icon: i == index ? tabs[i].$2 : tabs[i].$1,
-              label: tabs[i].$3,
-              selected: i == index,
-              onTap: () => onSelect(i),
+    // Icons and one short name: large system text would push it off screen.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.1,
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: x.nav,
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(color: const Color(0x338CC7D1)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x40000000),
+              blurRadius: 24,
+              offset: Offset(0, 8),
             ),
-        ],
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              // Only the selected tab's name shrinks on narrow phones.
+              if (i == index)
+                Flexible(
+                  child: _Tab(
+                    icon: tabs[i].$2,
+                    label: tabs[i].$3,
+                    selected: true,
+                    onTap: () => onSelect(i),
+                  ),
+                )
+              else
+                _Tab(
+                  icon: tabs[i].$1,
+                  label: tabs[i].$3,
+                  selected: false,
+                  onTap: () => onSelect(i),
+                ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _Tab({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -71,26 +97,38 @@ class _Tab extends StatelessWidget {
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             height: 44,
-            padding: EdgeInsets.symmetric(horizontal: selected ? 12 : 8),
+            padding: EdgeInsets.symmetric(horizontal: selected ? 10 : 6),
             decoration: BoxDecoration(
               color: selected ? x.navSelected : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 22, color: selected ? x.onNavSelected : x.navIcon),
-              if (selected) ...[
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Nunito',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: x.onNavSelected,
-                  ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 22,
+                  color: selected ? x.onNavSelected : x.navIcon,
                 ),
+                if (selected) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.fade,
+                      style: TextStyle(
+                        fontFamily: 'Nunito',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: x.onNavSelected,
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ]),
+            ),
           ),
         ),
       ),
@@ -100,7 +138,11 @@ class _Tab extends StatelessWidget {
 
 /// The round gold "+" beside the menu.
 class GoldPlusButton extends StatelessWidget {
-  const GoldPlusButton({super.key, required this.onPressed, required this.tooltip});
+  const GoldPlusButton({
+    super.key,
+    required this.onPressed,
+    required this.tooltip,
+  });
 
   final VoidCallback onPressed;
   final String tooltip;
@@ -116,7 +158,11 @@ class GoldPlusButton extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(color: Color(0x2EE9B872), spreadRadius: 6),
-            BoxShadow(color: Color(0x40000000), blurRadius: 24, offset: Offset(0, 8)),
+            BoxShadow(
+              color: Color(0x40000000),
+              blurRadius: 24,
+              offset: Offset(0, 8),
+            ),
           ],
         ),
         child: Material(

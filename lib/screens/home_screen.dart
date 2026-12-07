@@ -386,14 +386,20 @@ class RiskCard extends StatelessWidget {
                   painter: _GaugePainter(v, color,
                       t.colorScheme.surfaceContainerHighest),
                   child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(risk.level.label,
-                            style: t.textTheme.titleMedium?.copyWith(
-                                color: color, fontWeight: FontWeight.w800)),
-                        Text('risk', style: t.textTheme.labelSmall),
-                      ],
+                    // Shrinks to fit the ring with large system text.
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: FittedBox(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(risk.level.label,
+                                style: t.textTheme.titleMedium?.copyWith(
+                                    color: color, fontWeight: FontWeight.w800)),
+                            Text('risk', style: t.textTheme.labelSmall),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

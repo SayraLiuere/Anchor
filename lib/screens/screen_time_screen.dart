@@ -44,13 +44,7 @@ class ScreenTimeScreen extends StatelessWidget {
     final maxH = week.fold(1.0, (a, d) => d.totalMinutes / 60 > a ? d.totalMinutes / 60 : a);
     return [
       const SectionTitle('Today'),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.6,
+      TileGrid(
         children: [
           StatTile(label: 'Screen time', value: formatMinutes(u.totalMinutes), icon: Icons.phone_android),
           StatTile(label: 'Unlocks', value: '${u.unlocks}', icon: Icons.lock_open),
@@ -66,7 +60,6 @@ class ScreenTimeScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
           child: SizedBox(
-            height: 150,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -74,7 +67,7 @@ class ScreenTimeScreen extends StatelessWidget {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Text((d.totalMinutes / 60).toStringAsFixed(1), style: t.textTheme.labelSmall),
                         const SizedBox(height: 4),
                         // Social+video share in the darker segment.
@@ -275,8 +268,7 @@ class _NudgeSettingsCard extends StatelessWidget {
           Row(children: [
             Icon(icon, size: 18),
             const SizedBox(width: 8),
-            Text(label),
-            const Spacer(),
+            Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
             Text(v == 0 ? 'Off' : formatMinutes(v), style: t.textTheme.labelLarge),
           ]),
           Slider(
@@ -409,13 +401,12 @@ class _NudgeSettingsCard extends StatelessWidget {
                 if (picked != null) s.updateNudges((n) => n.reminderHour = picked.hour);
               },
             ),
-            Row(children: [
+            Wrap(spacing: 8, runSpacing: 4, children: [
               OutlinedButton.icon(
                 onPressed: s.notificationsGranted ? s.screen.testNudge : null,
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: const Text('Send a test nudge'),
               ),
-              const SizedBox(width: 8),
               TextButton(
                 onPressed: s.screen.checkNow,
                 child: const Text('Check now'),

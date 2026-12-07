@@ -118,6 +118,31 @@ class StatTile extends StatelessWidget {
   }
 }
 
+/// Stat tiles two to a row, each row as tall as its tallest tile (a grid
+/// with a fixed aspect ratio clips them when text is larger).
+class TileGrid extends StatelessWidget {
+  const TileGrid({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      for (var i = 0; i < children.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: children[i]),
+              const SizedBox(width: 10),
+              Expanded(child: i + 1 < children.length ? children[i + 1] : const SizedBox()),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
 /// Icon and name for the app groups used by screen time and drafts.
 IconData groupIcon(String g) => switch (g) {
       'social' => Icons.people_alt_outlined,

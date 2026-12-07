@@ -80,13 +80,7 @@ class InsightsScreen extends StatelessWidget {
           ),
 
           const SectionTitle('Last 7 days'),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.6,
+          TileGrid(
             children: [
               StatTile(
                   label: 'Episodes / day',
@@ -178,7 +172,6 @@ class _BarChart extends StatelessWidget {
     final t = Theme.of(context);
     final maxV = values.fold(1, (a, b) => a > b ? a : b);
     return SizedBox(
-      height: 150,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(values.length, (i) {
@@ -187,7 +180,7 @@ class _BarChart extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 5),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('${values[i]}', style: t.textTheme.labelSmall),
                   const SizedBox(height: 4),

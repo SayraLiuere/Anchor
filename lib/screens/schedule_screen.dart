@@ -50,9 +50,13 @@ class ScheduleScreen extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
               children: [
-                Row(children: [
+                Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
                   Text(DateFormat('EEEE d MMM').format(now), style: t.textTheme.titleMedium),
-                  const Spacer(),
                   Chip(
                     avatar: const Icon(Icons.speed, size: 18),
                     label: Text('${load.label.label} day'
@@ -374,6 +378,7 @@ class _BlockFormState extends State<BlockForm> {
           if (_type != BlockType.folder && folders.isNotEmpty) ...[
             const SizedBox(height: 16),
             DropdownButtonFormField<String?>(
+              isExpanded: true,
               value: folders.any((f) => f.id == _parent) ? _parent : null,
               decoration: const InputDecoration(labelText: 'Inside folder'),
               items: [
@@ -381,7 +386,8 @@ class _BlockFormState extends State<BlockForm> {
                 for (final f in folders)
                   DropdownMenuItem(
                       value: f.id,
-                      child: Text('${f.title} (${formatHm(f.start)}–${formatHm(f.end)})')),
+                      child: Text('${f.title} (${formatHm(f.start)}–${formatHm(f.end)})',
+                          overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _parent = v),
             ),
