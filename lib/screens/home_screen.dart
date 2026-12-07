@@ -311,14 +311,18 @@ class ScreenTimeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    // E1 fix: one line always; shrinks rather than wraps.
                     SizedBox(
-                      width: 78,
-                      child: Text(
-                        limit == 0
-                            ? formatMinutes(mins)
-                            : '${formatMinutes(mins)}/${formatMinutes(limit)}',
-                        textAlign: TextAlign.end,
-                        style: t.textTheme.labelSmall,
+                      width: 96,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          usedOfLimit(mins, limit),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: t.textTheme.labelSmall,
+                        ),
                       ),
                     ),
                   ]),

@@ -312,3 +312,10 @@ String formatMinutes(num minutes) {
   if (m < 60) return '${m}m';
   return '${m ~/ 60}h ${m % 60}m';
 }
+
+/// Time used against a limit, e.g. "1h 27m / 1h" (E1 label fix): spaces
+/// around the slash and whole hours without "0m", so it stays short.
+String usedOfLimit(num used, int limit) {
+  String short(int m) => m >= 60 && m % 60 == 0 ? '${m ~/ 60}h' : formatMinutes(m);
+  return limit <= 0 ? formatMinutes(used) : '${formatMinutes(used)} / ${short(limit)}';
+}
